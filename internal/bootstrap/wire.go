@@ -663,7 +663,7 @@ func buildRunAgentFn(
 
 		emitProgress("Starting", desc)
 
-		lastText, collected, runErr := collectSubAgentRun(msgCh, seed, emitProgress)
+		lastText, collected, cutOff, runErr := collectSubAgentRun(msgCh, seed, emitProgress)
 
 		// Retain the final state for resume-on-message (even on error, so a
 		// follow-up can pick up where the agent left off).
@@ -676,9 +676,18 @@ func buildRunAgentFn(
 			return "", runErr
 		}
 		emitProgress("Completed", "")
+		if cutOff {
+			// The run ended without error, so the coordinator would read the
+			// agent's last in-progress text as its final report: say it is not.
+			lastText = strings.TrimSpace(lastText + "\n\n" + fmt.Sprintf(maxTurnsCutoffNote, params.MaxTurns))
+		}
 		return lastText, nil
 	}
 }
+
+// maxTurnsCutoffNote is appended to the result of a sub-agent that stopped at
+// its turn limit (%d = the limit).
+const maxTurnsCutoffNote = "[incomplete: this agent stopped at its turn limit (%d turns) before finishing. The text above is its last in-progress message, not a final report. Use SendMessage to this agent to let it continue with its context intact.]"
 
 // buildSubAgentQuery assembles QueryParams and the seed message history for a
 // sub-agent run. A retained run state (resume) takes precedence over the
@@ -715,7 +724,7 @@ func buildSubAgentQuery(
 	}
 
 	maxTurns := req.MaxTurns
-	if profile != nil && profile.MaxTurns > 0 && maxTurns == coordinator.DefaultMaxTurns {
+	if profile != nil && profile.MaxTurns > 0 && !req.MaxTurnsExplicit {
 		maxTurns = profile.MaxTurns
 	}
 
@@ -861,14 +870,16 @@ func buildForkQuery(
 // collectSubAgentRun drains the engine event channel, forwarding progress
 // events and collecting the conversation history (assistant + user messages)
 // for retention. It returns the final streamed text, the collected history
-// seeded with the initial messages, and any engine error.
+// seeded with the initial messages, whether the run was cut by its turn
+// limit, and any engine error.
 func collectSubAgentRun(
 	msgCh <-chan engine.Msg,
 	seed []types.Message,
 	emitProgress func(activity, detail string),
-) (string, []types.Message, error) {
+) (string, []types.Message, bool, error) {
 	collected := append([]types.Message(nil), seed...)
 	var lastText string
+	var cutOff bool
 	// lastAssistantText holds the text of the most recent assistant message
 	// that carried text. It is the authoritative final report: streamed deltas
 	// can be empty in edge cases (tool-only final turn, max_turns cutoff), but
@@ -912,16 +923,21 @@ func collectSubAgentRun(
 				emitProgress("Tool result "+status, truncateDetail(msg.ToolResult.Content))
 			}
 
+		case engine.MsgTypeSystemMessage:
+			if msg.MaxTurnsReached {
+				cutOff = true
+			}
+
 		case engine.MsgTypeError:
 			if msg.Err != nil {
-				return subAgentResult(lastText, lastAssistantText), collected, msg.Err
+				return subAgentResult(lastText, lastAssistantText), collected, cutOff, msg.Err
 			}
 
 		default:
 			// Consume other events (thinking, turn complete, etc.).
 		}
 	}
-	return subAgentResult(lastText, lastAssistantText), collected, nil
+	return subAgentResult(lastText, lastAssistantText), collected, cutOff, nil
 }
 
 // subAgentResult picks the agent's final report: the last assistant message

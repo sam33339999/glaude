@@ -37,7 +37,7 @@ type AgentInput struct {
 type AgentOutput struct {
 	// Response is the sub-agent's final response text.
 	Response string `json:"response"`
-	// AgentID is populated in background mode for status polling.
+	// AgentID identifies the agent for SendMessage / GetAgentStatus routing.
 	AgentID string `json:"agent_id,omitempty"`
 }
 
@@ -244,7 +244,7 @@ func (t *agentTool) Call(input tools.Input, ctx *tools.UseContext, onProgress to
 	}
 
 	// Marshal the output.
-	out := AgentOutput{Response: result}
+	out := AgentOutput{Response: result, AgentID: agentID}
 	outBytes, _ := json.Marshal(out)
 
 	return &tools.Result{

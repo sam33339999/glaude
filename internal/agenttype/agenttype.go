@@ -83,7 +83,7 @@ type AgentProfile struct {
 	// opus, mapped to lite / pro / max), a full model ID, or
 	// "providerID:modelID" for a provider registered in config.toml.
 	Model string `json:"model" yaml:"model"`
-	// MaxTurns default; 0 means use coordinator default (30).
+	// MaxTurns default; 0 means use coordinator default (100).
 	MaxTurns int `json:"max_turns" yaml:"max_turns"`
 	// CanSpawnSubAgents controls whether this type can use Agent/SendMessage tools.
 	CanSpawnSubAgents bool `json:"can_spawn_sub_agents" yaml:"can_spawn_sub_agents"`

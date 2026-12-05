@@ -321,6 +321,11 @@ func TestAgentTool_Call_Success(t *testing.T) {
 	if out.Response != "analysis complete" {
 		t.Errorf("expected 'analysis complete', got %q", out.Response)
 	}
+	// The ID must come back in synchronous mode too, so a follow-up
+	// SendMessage can be routed without guessing.
+	if out.AgentID != "agent-42" {
+		t.Errorf("AgentID = %q, want agent-42", out.AgentID)
+	}
 }
 
 func TestAgentTool_Call_WithMaxTurns(t *testing.T) {
