@@ -99,6 +99,9 @@ type Msg struct {
 
 	// --- MsgTypeSystemMessage ---
 	SystemText string
+	// MaxTurnsReached marks the system message sent when the loop is cut by
+	// QueryParams.MaxTurns, so callers can tell a cutoff from a normal end.
+	MaxTurnsReached bool
 
 	// --- MsgTypePermissionRequest ---
 	PermissionReq *PermissionRequestMsg

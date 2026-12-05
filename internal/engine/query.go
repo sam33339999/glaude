@@ -120,7 +120,10 @@ func (e *engineImpl) runQueryLoop(ctx context.Context, params QueryParams, msgCh
 
 		// Respect MaxTurns limit.
 		if maxTurns > 0 && turns >= maxTurns {
-			sendSystem(ctx, msgCh, "Maximum turns reached.")
+			select {
+			case msgCh <- Msg{Type: MsgTypeSystemMessage, SystemText: "Maximum turns reached.", MaxTurnsReached: true}:
+			case <-ctx.Done():
+			}
 			return
 		}
 		turns++

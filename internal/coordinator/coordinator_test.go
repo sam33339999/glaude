@@ -172,6 +172,45 @@ func TestSpawnAgent_DefaultMaxTurnsApplied(t *testing.T) {
 	if maxTurns <= 0 {
 		t.Errorf("expected positive default MaxTurns, got %d", maxTurns)
 	}
+	mu.Lock()
+	explicit := captured.MaxTurnsExplicit
+	mu.Unlock()
+	if explicit {
+		t.Error("a defaulted MaxTurns must not be marked explicit")
+	}
+}
+
+// TestSpawnAgent_ExplicitMaxTurnsMarked: a caller-chosen limit is marked
+// explicit even when it equals the default, so a profile cannot override it.
+func TestSpawnAgent_ExplicitMaxTurnsMarked(t *testing.T) {
+	var mu sync.Mutex
+	var captured coordinator.SpawnRequest
+	fn := func(_ context.Context, _ coordinator.AgentID, req coordinator.SpawnRequest, _ <-chan string) (string, error) {
+		mu.Lock()
+		captured = req
+		mu.Unlock()
+		return "", nil
+	}
+	c := newCoordinator(fn)
+	id, err := c.SpawnAgent(context.Background(), coordinator.SpawnRequest{
+		Prompt:      "work",
+		Description: "explicit-turns",
+		MaxTurns:    coordinator.DefaultMaxTurns,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch, subErr := c.Subscribe(id)
+	if subErr != nil {
+		t.Fatal(subErr)
+	}
+	<-ch
+
+	mu.Lock()
+	defer mu.Unlock()
+	if !captured.MaxTurnsExplicit || captured.MaxTurns != coordinator.DefaultMaxTurns {
+		t.Errorf("got MaxTurns=%d explicit=%v, want %d explicit", captured.MaxTurns, captured.MaxTurnsExplicit, coordinator.DefaultMaxTurns)
+	}
 }
 
 func TestSpawnAgent_EmptyPromptReturnsError(t *testing.T) {

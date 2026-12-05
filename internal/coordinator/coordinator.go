@@ -99,8 +99,12 @@ type SpawnRequest struct {
 	AllowedTools []string
 	// DenyTools explicitly excludes tools from the sub-agent.
 	DenyTools []string
-	// MaxTurns limits the sub-agent's query loops (0 = unlimited).
+	// MaxTurns limits the sub-agent's query loops (0 = use the default).
 	MaxTurns int
+	// MaxTurnsExplicit reports that the caller chose MaxTurns. SpawnAgent sets
+	// it before filling in the default, so an agent profile's own limit
+	// replaces only a defaulted value, never a chosen one.
+	MaxTurnsExplicit bool
 	// ParentAgentID is set when this is a nested sub-agent spawn.
 	ParentAgentID AgentID
 	// Name is a human-readable name for routing (e.g. "researcher").
@@ -285,7 +289,7 @@ func noopRunAgent(_ context.Context, _ AgentID, _ SpawnRequest, _ <-chan string)
 
 // DefaultMaxTurns is the safety limit applied when the caller does not specify
 // a MaxTurns value. This prevents sub-agents from running indefinitely.
-const DefaultMaxTurns = 30
+const DefaultMaxTurns = 100
 
 // SpawnAgent starts a new sub-agent goroutine and registers it.
 // If an agent with the same Description is already running, the existing
@@ -296,7 +300,8 @@ func (c *coordinatorImpl) SpawnAgent(ctx context.Context, req SpawnRequest) (Age
 	}
 
 	// Apply a default MaxTurns safety limit when the caller does not set one.
-	if req.MaxTurns <= 0 {
+	req.MaxTurnsExplicit = req.MaxTurns > 0
+	if !req.MaxTurnsExplicit {
 		req.MaxTurns = DefaultMaxTurns
 	}
 
