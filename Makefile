@@ -1,7 +1,13 @@
 .PHONY: build test test-cover vet lint clean all docs docs-check debt-check parity
 
+# 版本跟著 git tag：v1.2.3 → 1.2.3；tag 之後的 commit → 1.2.3-N-g<sha>；
+# 有未提交修改 → 加 -dirty。可用 make build VERSION=x.y.z 覆寫。
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null | sed 's/^v//')
+VERSION_PKG := github.com/tunsuy/glaude/internal/version
+LDFLAGS := $(if $(VERSION),-X $(VERSION_PKG).Version=$(VERSION))
+
 build:
-	go build -o bin/glaude ./cmd/glaude
+	go build -ldflags "$(LDFLAGS)" -o bin/glaude ./cmd/glaude
 
 test:
 	go test -race ./...

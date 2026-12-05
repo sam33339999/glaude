@@ -5,11 +5,9 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-)
 
-// appVersion is the version string for the welcome banner.
-// This should be kept in sync with bootstrap.appVersion.
-const appVersion = "0.1.0"
+	"github.com/tunsuy/glaude/internal/version"
+)
 
 // WelcomeHeader contains data for the startup welcome banner.
 type WelcomeHeader struct {
@@ -22,7 +20,7 @@ type WelcomeHeader struct {
 // NewWelcomeHeader creates a new welcome header with default values.
 func NewWelcomeHeader(model, cwd string) WelcomeHeader {
 	return WelcomeHeader{
-		version: appVersion,
+		version: version.Version,
 		model:   model,
 		cwd:     cwd,
 		shown:   false,
@@ -43,7 +41,7 @@ func (w WelcomeHeader) IsShown() bool {
 // View renders the welcome header banner.
 // Format:
 //
-//	Glaude v0.1.0
+//	Glaude v1.0.2
 //	claude-sonnet-4-20250514 · API Usage Billing
 //	~/path/to/cwd
 //	Welcome to Glaude!  /effort to tune speed vs. intelligence

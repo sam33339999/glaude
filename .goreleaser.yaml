@@ -24,11 +24,10 @@ builds:
         goarch: arm64
     ldflags:
       - -s -w
-      # Inject the released version into bootstrap.appVersion (the ldflags
-      # override point declared in internal/bootstrap/bootstrap.go). Before
-      # v0.8.0 this targeted a nonexistent `main.version`, so released
-      # binaries all printed the build-time default "0.1.0".
-      - -X github.com/tunsuy/claude-code-go/internal/bootstrap.appVersion={{.Version}}
+      # Inject the released version into internal/version.Version, the single
+      # source every layer reports. Before v0.8.0 this targeted a nonexistent
+      # `main.version`, so released binaries all printed "0.1.0".
+      - -X github.com/tunsuy/glaude/internal/version.Version={{.Version}}
 
 archives:
   - id: default

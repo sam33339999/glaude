@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"github.com/tunsuy/glaude/internal/version"
 	"strings"
 	"testing"
 )
@@ -76,5 +77,13 @@ func TestInputView_HasPrompt(t *testing.T) {
 	// View should start with > prompt
 	if !strings.Contains(view, ">") {
 		t.Error("expected input view to contain '>' prompt")
+	}
+}
+
+// The banner shows the build's version, not a copy kept by hand.
+func TestWelcomeHeader_UsesVersionPackage(t *testing.T) {
+	h := NewWelcomeHeader("m", "/tmp")
+	if h.version != version.Version {
+		t.Errorf("banner version = %q, want version.Version %q", h.version, version.Version)
 	}
 }
