@@ -19,6 +19,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/tunsuy/glaude/internal/version"
 )
 
 // ErrSilent signals that a command has already written its own diagnostic
@@ -29,9 +31,9 @@ import (
 // "Error:" prefix would break output parity.
 var ErrSilent = errors.New("bootstrap: silent error")
 
-// appVersion is the canonical binary version string.
-// Overridden at link-time via -ldflags "-X bootstrap.appVersion=x.y.z".
-var appVersion = "0.1.0"
+// appVersion is the binary version string, taken from internal/version (which
+// the build overrides at link time from the git tag).
+var appVersion = version.Version
 
 // appVersionString formats the version for user-facing output.
 // Rebranded: output "%s (Glaude)". Diverges from TS original "2.1.251 (Claude Code)" (parity A1).
