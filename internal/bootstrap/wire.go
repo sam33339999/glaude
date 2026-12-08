@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/tunsuy/glaude/internal/agentctx"
 	"github.com/tunsuy/glaude/internal/agenttype"
@@ -35,6 +36,7 @@ import (
 	"github.com/tunsuy/glaude/pkg/types"
 
 	"github.com/tunsuy/glaude/internal/textutil"
+	"github.com/tunsuy/glaude/internal/transcript"
 	"github.com/tunsuy/glaude/internal/turnlog"
 )
 
@@ -127,6 +129,19 @@ type AppContainer struct {
 	// ACPAgents manages external ACP agents (nil when none configured).
 	// Close terminates their processes.
 	ACPAgents *acpclient.Manager
+	// sidechains logs delegated agents next to the session transcript.
+	sidechains *sidechainLog
+}
+
+// AttachTranscript tells the container which session transcript the logs of
+// delegated agents belong to. Call it once the recorder is open; rec may be
+// nil (persistence unavailable), which leaves delegations that carry no
+// transcript path of their own unlogged.
+func (c *AppContainer) AttachTranscript(rec *transcript.Recorder) {
+	if c == nil {
+		return
+	}
+	c.sidechains.attach(rec)
 }
 
 // Close releases resources owned by the container (external agent processes).
@@ -287,10 +302,11 @@ func BuildContainer(opts ContainerOptions) (*AppContainer, error) {
 	// ACP external agents (grok, opencode, settings acpAgents): long-lived
 	// sessions; permission requests go through permChecker.
 	acpAgents := buildACPManager(opts, settings, agentProfiles, permChecker, store)
+	sidechains := newSidechainLog(engineDebugLogf(opts))
 
 	coord := coordinator.New(coordinator.Config{
 		CoordinatorMode:  true,
-		RunAgent:         withACPDispatch(acpAgents, store, onProgress, buildRunAgentFn(eng, reg, store, onProgress, agentProfiles, router)),
+		RunAgent:         withACPDispatch(acpAgents, store, onProgress, sidechains, buildRunAgentFn(eng, reg, store, onProgress, agentProfiles, router, sidechains)),
 		OnProgress:       onProgress,
 		OnStatusChange:   onStatusChange,
 		SummaryGenerator: coordinator.DefaultSummaryGenerator,
@@ -320,6 +336,7 @@ func BuildContainer(opts ContainerOptions) (*AppContainer, error) {
 		ModelSwitcher:    newModelSwitcher(eng, router, store, eng.MainTarget(), mainWireFormat(settings)),
 		Providers:        newProviderBackend(router, eng, store),
 		ACPAgents:        acpAgents,
+		sidechains:       sidechains,
 	}, nil
 }
 
@@ -440,10 +457,11 @@ func BuildContainerWithClient(opts ContainerOptions, client api.Client) (*AppCon
 	onStatusChange := buildOnStatusChangeFn(agentEventCh)
 
 	acpAgents := buildACPManager(opts, settings, agentProfilesTest, permChecker, store)
+	sidechains := newSidechainLog(engineDebugLogf(opts))
 
 	coord := coordinator.New(coordinator.Config{
 		CoordinatorMode:  true,
-		RunAgent:         withACPDispatch(acpAgents, store, onProgress, buildRunAgentFn(eng, reg, store, onProgress, agentProfilesTest, router)),
+		RunAgent:         withACPDispatch(acpAgents, store, onProgress, sidechains, buildRunAgentFn(eng, reg, store, onProgress, agentProfilesTest, router, sidechains)),
 		OnProgress:       onProgress,
 		OnStatusChange:   onStatusChange,
 		SummaryGenerator: coordinator.DefaultSummaryGenerator,
@@ -472,6 +490,7 @@ func BuildContainerWithClient(opts ContainerOptions, client api.Client) (*AppCon
 		ModelSwitcher:    newModelSwitcher(eng, router, store, eng.MainTarget(), mainWireFormat(settings)),
 		Providers:        newProviderBackend(router, eng, store),
 		ACPAgents:        acpAgents,
+		sidechains:       sidechains,
 	}, nil
 }
 
@@ -620,6 +639,7 @@ func buildRunAgentFn(
 	onProgress coordinator.OnProgressFn,
 	agentProfiles *agenttype.Registry,
 	router *tierRouter,
+	sidechains *sidechainLog,
 ) coordinator.RunAgentFn {
 	// runStates retains per-agent query state (params + latest history) for
 	// resume-on-message. sync.Map is safe for concurrent access; values are
@@ -662,8 +682,25 @@ func buildRunAgentFn(
 			// are not known to exist: treat them like the openai rules (inherit).
 			provider = string(api.ProviderOpenAI)
 		}
+		// Sidechain log: a first run records its prompt here; follow-ups of a
+		// resumed agent arrive through the inbox and are recorded as the
+		// engine drains them (collectSubAgentRun).
+		resumed := false
+		if prev, ok := runStates.Load(agentID); ok {
+			if p, ok := prev.(engine.QueryParams); ok && len(p.Messages) > 0 {
+				resumed = true
+			}
+		}
+		alog := sidechains.open(req, agentID)
+		began := time.Now()
+
+		if !resumed {
+			alog.userText(req.Prompt)
+		}
+
 		params, seed, err := buildSubAgentQuery(req, reg, agentProfiles, parentModel, provider, inboxCh, &runStates, agentID, router, main, soul.PromptForCwd(st.WorkingDir))
 		if err != nil {
+			alog.add(transcript.SidechainEntry{Type: transcript.SidechainError, Error: err.Error()})
 			return "", fmt.Errorf("sub-agent dispatch: %w", err)
 		}
 		// Every sub-agent owns its compaction state (circuit breaker included);
@@ -692,12 +729,13 @@ func buildRunAgentFn(
 		// Run the query loop.
 		msgCh, err := eng.Query(agentCtx, params)
 		if err != nil {
+			alog.add(transcript.SidechainEntry{Type: transcript.SidechainError, Error: err.Error(), Model: params.Model})
 			return "", fmt.Errorf("sub-agent query failed: %w", err)
 		}
 
 		emitProgress("Starting", desc)
 
-		lastText, collected, cutOff, runErr := collectSubAgentRun(msgCh, seed, emitProgress)
+		lastText, collected, cutOff, runErr := collectSubAgentRun(msgCh, seed, emitProgress, alog.message)
 
 		// Retain the final state for resume-on-message (even on error, so a
 		// follow-up can pick up where the agent left off).
@@ -706,9 +744,21 @@ func buildRunAgentFn(
 		params.InboxCh = nil
 		runStates.Store(agentID, params)
 
+		elapsed := time.Since(began).Milliseconds()
 		if runErr != nil {
+			alog.add(transcript.SidechainEntry{Type: transcript.SidechainError, Error: runErr.Error(), Model: params.Model, DurationMs: elapsed})
 			return "", runErr
 		}
+		// A stopped agent ends without an engine error (the engine just
+		// returns on a cancelled context): do not log that as a normal end.
+		stop := "end_turn"
+		switch {
+		case cutOff:
+			stop = "max_turns"
+		case ctx.Err() != nil:
+			stop = "cancelled"
+		}
+		alog.add(transcript.SidechainEntry{Type: transcript.SidechainResult, StopReason: stop, Model: params.Model, DurationMs: elapsed})
 		emitProgress("Completed", "")
 		if cutOff {
 			// The run ended without error, so the coordinator would read the
@@ -910,6 +960,7 @@ func collectSubAgentRun(
 	msgCh <-chan engine.Msg,
 	seed []types.Message,
 	emitProgress func(activity, detail string),
+	record func(types.Message),
 ) (string, []types.Message, bool, error) {
 	collected := append([]types.Message(nil), seed...)
 	var lastText string
@@ -926,6 +977,7 @@ func collectSubAgentRun(
 		case engine.MsgTypeAssistantMessage:
 			if msg.AssistantMsg != nil {
 				collected = append(collected, *msg.AssistantMsg)
+				record(*msg.AssistantMsg)
 				if t := assistantTextOf(*msg.AssistantMsg); t != "" {
 					lastAssistantText = t
 				}
@@ -934,6 +986,7 @@ func collectSubAgentRun(
 		case engine.MsgTypeUserMessage:
 			if msg.UserMsg != nil {
 				collected = append(collected, *msg.UserMsg)
+				record(*msg.UserMsg)
 			}
 
 		case engine.MsgTypeStreamText:

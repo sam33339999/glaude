@@ -67,6 +67,34 @@ glaude 可以扮演 [Agent Client Protocol](https://agentclientprotocol.com) 的
 - glaude 結束時會關閉所有 agent 行程。
 - agent 的 stderr 不會出現在終端畫面，只保留最後 4 KiB，附在錯誤訊息裡。`--debug` 會印出 ACP 的連線紀錄。
 
+## 協作記錄（sidechain）
+
+互動模式與 `-p` 模式下，每一次派工（Agent 工具、SendMessage 續接、`/<agent>` 指令）的過程都會寫到主 session 記錄檔旁邊：
+
+```
+.glaude/projects/<hash>/<sessionId>.jsonl                    # 主對話
+.glaude/projects/<hash>/<sessionId>/agents/<agentId>.jsonl   # 這次派工的過程
+```
+
+一行一筆，依發生順序：
+
+| `type` | 內容 |
+|--------|------|
+| `user` | 送給 agent 的 prompt（`message`），每一輪都記 |
+| `assistant` | agent 的文字（`message`）與思考（`thinking`），在工具呼叫、計畫、回合結束時分段寫入 |
+| `tool` | 工具呼叫：`toolCallId`、`title`、`status`（狀態改變時才記） |
+| `plan` / `notice` | 計畫內容、啟動／重啟／權限拒絕等提示（`text`） |
+| `result` | 一輪結束：`stopReason`（`end_turn`、`cancelled`、`max_turns`…）、`model`（派工時指定的模型，沒指定就沒有）、`durationMs` |
+| `error` | 一輪失敗（含啟動失敗）：`error`、`durationMs` |
+
+每筆都帶 `isSidechain: true`、`agentId`、`agentType`、`sessionId`、`timestamp`。
+
+- 內建的子 agent（worker、explore、fork…）也寫同一種檔案，`user`／`assistant` 是完整訊息（含 tool_use、tool_result）。fork 只記派工的指示，不重複倒出它繼承的主對話歷史。
+- 同一個 agent 的續接一律寫回它第一次寫的檔案（中途 `/resume` 換 session 也一樣）。
+- 外部 agent 被中斷時，`error` 之後才送到的事件不會記錄。
+- 外部 agent 只記得到它經 ACP 送出來的內容：工具呼叫只有標題與狀態，沒有完整輸入輸出；ACP 不回報 token 用量，所以沒有用量欄位。
+- 主對話記錄檔格式不變，`/resume` 不讀這些檔案。寫入失敗不影響派工，只在 `--debug` 印出。
+
 ## 端到端測試（會消耗真實 token）
 
 ```bash

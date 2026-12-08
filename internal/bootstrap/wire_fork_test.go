@@ -205,7 +205,7 @@ func TestBuildRunAgentFn_ForkAndResume(t *testing.T) {
 	reg.Register(&noopTool{name: "Agent"})
 	reg.Register(&noopTool{name: "Read"})
 
-	fn := buildRunAgentFn(eng, reg, forkTestState(), nil, forkTestProfiles(), nil)
+	fn := buildRunAgentFn(eng, reg, forkTestState(), nil, forkTestProfiles(), nil, nil)
 
 	snap := &engine.CacheSafeParams{
 		SystemPrompt:    engine.SystemPrompt{Parts: []engine.SystemPromptPart{{Text: "parent system"}}},

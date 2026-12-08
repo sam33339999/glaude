@@ -194,7 +194,7 @@ func exploreEngine() *stubQueryEngine {
 func TestBuildRunAgentFn_TierResumeKeepsBinding(t *testing.T) {
 	r := newTestRouter(t, tierTestConfig)
 	eng := exploreEngine()
-	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), r)
+	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), r, nil)
 	req := coordinator.SpawnRequest{SubagentType: "explore", Prompt: "look", MaxTurns: coordinator.DefaultMaxTurns}
 	if _, err := fn(context.Background(), "a-ex1", req, make(chan string, 1)); err != nil {
 		t.Fatal(err)
@@ -219,7 +219,7 @@ func TestBuildRunAgentFn_TierResumeKeepsBinding(t *testing.T) {
 
 func TestBuildRunAgentFn_EachSubAgentOwnTracker(t *testing.T) {
 	eng := exploreEngine()
-	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil)
+	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil, nil)
 	req := coordinator.SpawnRequest{SubagentType: "worker", Prompt: "x", MaxTurns: coordinator.DefaultMaxTurns}
 	for _, id := range []coordinator.AgentID{"a-1", "a-2"} {
 		if _, err := fn(context.Background(), id, req, nil); err != nil {
@@ -237,7 +237,7 @@ func TestBuildRunAgentFn_DispatchErrorOnMissingKey(t *testing.T) {
 	t.Setenv("ZAI_API_KEY", "")
 	r2, _ := loadTierRouter(filepath.Dir(filepath.Dir(r.store.Path())), mainTestClient, nil)
 	eng := exploreEngine()
-	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), r2)
+	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), r2, nil)
 	req := coordinator.SpawnRequest{SubagentType: "explore", Prompt: "look", MaxTurns: coordinator.DefaultMaxTurns}
 	if _, err := fn(context.Background(), "a-ex2", req, nil); err == nil || !strings.Contains(err.Error(), "ZAI_API_KEY") {
 		t.Errorf("err = %v, want dispatch failure naming ZAI_API_KEY", err)
@@ -295,7 +295,7 @@ func TestBuildRunAgentFn_InheritUsesCurrentMainTarget(t *testing.T) {
 	eng := exploreEngine()
 	z := &providerClient{id: "zai"}
 	eng.main = engine.MainTarget{Client: z, ProviderID: "zai", Model: "glm", ContextWindow: 131072, MaxTokens: 8192}
-	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil)
+	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil, nil)
 	if _, err := fn(context.Background(), "a-w1", workerReq(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func TestBuildRunAgentFn_InheritResumeFrozen(t *testing.T) {
 	eng := exploreEngine()
 	z, o := &providerClient{id: "zai"}, &providerClient{id: "openrouter"}
 	eng.main = engine.MainTarget{Client: z, ProviderID: "zai", Model: "glm"}
-	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil)
+	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil, nil)
 	if _, err := fn(context.Background(), "a-w2", workerReq(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +359,7 @@ func TestBuildRunAgentFn_AliasUsesMainLoopProvider(t *testing.T) {
 	eng := exploreEngine()
 	eng.main = engine.MainTarget{Client: &providerClient{id: "zai"}, ProviderID: "zai", Model: "glm"}
 	r := newTestRouter(t, "")
-	fn := buildRunAgentFn(eng, tools.NewRegistry(), st, nil, forkTestProfiles(), r)
+	fn := buildRunAgentFn(eng, tools.NewRegistry(), st, nil, forkTestProfiles(), r, nil)
 	if _, err := fn(context.Background(), "a-ex9", coordinator.SpawnRequest{SubagentType: "explore", Prompt: "x", MaxTurns: coordinator.DefaultMaxTurns}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -375,7 +375,7 @@ func TestBuildRunAgentFn_AliasResumeFrozen(t *testing.T) {
 	startup := &providerClient{id: "main"}
 	eng.main = engine.MainTarget{Client: startup, ProviderID: "main", Model: "claude-haiku-4-5", MaxTokens: 32000}
 	r := newTestRouter(t, "")
-	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), r)
+	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), r, nil)
 	req := coordinator.SpawnRequest{SubagentType: "explore", Prompt: "x", MaxTurns: coordinator.DefaultMaxTurns}
 	if _, err := fn(context.Background(), "a-ex10", req, nil); err != nil {
 		t.Fatal(err)
@@ -401,7 +401,7 @@ func TestBuildRunAgentFn_AliasInheritsOnSwitchedProvider(t *testing.T) {
 	})
 	eng := exploreEngine()
 	eng.main = engine.MainTarget{Client: &providerClient{id: "zai-anthropic"}, ProviderID: "zai", Model: "claude-x"}
-	fn := buildRunAgentFn(eng, tools.NewRegistry(), st, nil, forkTestProfiles(), newTestRouter(t, ""))
+	fn := buildRunAgentFn(eng, tools.NewRegistry(), st, nil, forkTestProfiles(), newTestRouter(t, ""), nil)
 	if _, err := fn(context.Background(), "a-ex11", coordinator.SpawnRequest{SubagentType: "explore", Prompt: "x", MaxTurns: coordinator.DefaultMaxTurns}, nil); err != nil {
 		t.Fatal(err)
 	}

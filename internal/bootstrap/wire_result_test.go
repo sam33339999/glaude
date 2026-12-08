@@ -22,7 +22,7 @@ func TestSubAgentResult_FallsBackToAssistantText(t *testing.T) {
 		// No MsgTypeStreamText — only the authoritative assistant message.
 		{Type: engine.MsgTypeAssistantMessage, AssistantMsg: &assistant},
 	}}
-	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil)
+	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil, nil)
 
 	result, err := fn(context.Background(), "a-worker-r1", coordinator.SpawnRequest{
 		SubagentType: "worker",
@@ -48,7 +48,7 @@ func TestSubAgentResult_PrefersLastAssistantText(t *testing.T) {
 		{Type: engine.MsgTypeStreamText, TextDelta: "FINAL ANSWER"},
 		{Type: engine.MsgTypeAssistantMessage, AssistantMsg: &final},
 	}}
-	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil)
+	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil, nil)
 
 	result, err := fn(context.Background(), "a-worker-r2", coordinator.SpawnRequest{
 		SubagentType: "worker",
@@ -73,7 +73,7 @@ func TestSubAgentResult_MaxTurnsCutoffIsAnnotated(t *testing.T) {
 		{Type: engine.MsgTypeAssistantMessage, AssistantMsg: &narration},
 		{Type: engine.MsgTypeSystemMessage, SystemText: "Maximum turns reached.", MaxTurnsReached: true},
 	}}
-	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil)
+	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil, nil)
 
 	result, err := fn(context.Background(), "a-worker-r3", coordinator.SpawnRequest{
 		SubagentType: "worker",
@@ -101,7 +101,7 @@ func TestSubAgentResult_NormalFinishNotAnnotated(t *testing.T) {
 		{Type: engine.MsgTypeSystemMessage, SystemText: "some notice"},
 		{Type: engine.MsgTypeAssistantMessage, AssistantMsg: &final},
 	}}
-	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil)
+	fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil, nil)
 
 	result, err := fn(context.Background(), "a-worker-r4", coordinator.SpawnRequest{
 		SubagentType: "worker",
@@ -131,7 +131,7 @@ func TestSubAgentMaxTurns_ProfileVsExplicit(t *testing.T) {
 			{Type: engine.MsgTypeAssistantMessage, AssistantMsg: &narration},
 			{Type: engine.MsgTypeSystemMessage, MaxTurnsReached: true},
 		}}
-		fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil)
+		fn := buildRunAgentFn(eng, tools.NewRegistry(), forkTestState(), nil, forkTestProfiles(), nil, nil)
 		result, err := fn(context.Background(), id, coordinator.SpawnRequest{
 			SubagentType:     "explore",
 			Prompt:           "look",

@@ -58,7 +58,7 @@ func TestWithACPDispatch_SharedSessionAndInbox(t *testing.T) {
 		activities = append(activities, e.Activity)
 		mu.Unlock()
 	}
-	fn := withACPDispatch(mgr, forkTestState(), onProgress, base)
+	fn := withACPDispatch(mgr, forkTestState(), onProgress, nil, base)
 	ctx := acpCtx(t)
 
 	// First delegation sends the prompt.
@@ -104,7 +104,7 @@ func TestWithACPDispatch_NilManagerIsBase(t *testing.T) {
 		called = true
 		return "", nil
 	}
-	fn := withACPDispatch(nil, forkTestState(), nil, base)
+	fn := withACPDispatch(nil, forkTestState(), nil, nil, base)
 	_, _ = fn(context.Background(), "x", coordinator.SpawnRequest{SubagentType: "grok"}, nil)
 	if !called {
 		t.Fatal("nil manager must delegate to base")
@@ -113,7 +113,7 @@ func TestWithACPDispatch_NilManagerIsBase(t *testing.T) {
 
 func TestWithACPDispatch_ErrorIsReturned(t *testing.T) {
 	mgr, _ := acpTestManager(t, nil)
-	fn := withACPDispatch(mgr, forkTestState(), nil, nil)
+	fn := withACPDispatch(mgr, forkTestState(), nil, nil, nil)
 	if _, err := fn(acpCtx(t), "fake-1", coordinator.SpawnRequest{SubagentType: "fake", Prompt: "crash"}, nil); err == nil || !strings.Contains(err.Error(), "fake") {
 		t.Fatalf("err = %v", err)
 	}
