@@ -12,6 +12,7 @@ import (
 
 	"github.com/tunsuy/glaude/internal/coordinator"
 	"github.com/tunsuy/glaude/internal/engine"
+	"github.com/tunsuy/glaude/internal/memdir"
 	"github.com/tunsuy/glaude/internal/tools"
 	"github.com/tunsuy/glaude/internal/transcript"
 	"github.com/tunsuy/glaude/pkg/types"
@@ -269,4 +270,54 @@ func TestSidechainLog_AgentKeepsItsFile(t *testing.T) {
 	if logs.open(coordinator.SpawnRequest{SubagentType: "a/b"}, "aa/b-1") != nil {
 		t.Error("an agent id that is not a file name must not be logged")
 	}
+}
+
+// A memory fork's run is written whole — including the exact input of a
+// refused tool call, which is the only way to see afterwards what the model
+// sent. Runs of one source share a file per session.
+func TestSidechainLog_ForkRunKeepsToolInputs(t *testing.T) {
+	parent := filepath.Join(t.TempDir(), "sess-6.jsonl")
+	id, name, isErr := "w1", "MemoryWrite", true
+	call := types.Message{Role: types.RoleAssistant, Content: []types.ContentBlock{{
+		Type: types.ContentTypeToolUse, ID: &id, Name: &name,
+		Input: map[string]any{"name": "note", "content": "body"},
+	}}}
+	reason := "title is required"
+	refusal := types.Message{Role: types.RoleUser, Content: []types.ContentBlock{{
+		Type: types.ContentTypeToolResult, ToolUseID: &id, IsError: &isErr,
+		Content: []types.ContentBlock{{Type: types.ContentTypeText, Text: &reason}},
+	}}}
+	run := memdir.ForkRun{
+		QuerySource: "extract_memories", SessionID: "sess-6", TranscriptPath: parent, Model: "m-1",
+		Prompt:   []types.Message{textMsg(types.RoleUser, "extract please")},
+		Messages: []types.Message{call, refusal},
+	}
+	logs := newSidechainLog(nil)
+	logs.forkRun(run)
+	run.Err = errors.New("stream broke")
+	logs.forkRun(run)
+
+	path := transcript.SidechainPath(parent, "extract_memories")
+	entries := readSidechainFile(t, path)
+	if len(entries) != 8 {
+		t.Fatalf("entries = %d, want two runs of 4", len(entries))
+	}
+	if entries[0].Type != transcript.SidechainUser || entries[3].Type != transcript.SidechainResult ||
+		entries[7].Type != transcript.SidechainError || entries[7].Error != "stream broke" || entries[3].Model != "m-1" {
+		t.Errorf("shape = %s", sidechainShape(entries))
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"name":"note"`, `"content":"body"`, "title is required"} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("log lacks %s", want)
+		}
+	}
+
+	// No transcript anywhere: nothing to write next to, and no panic.
+	newSidechainLog(nil).forkRun(memdir.ForkRun{QuerySource: "extract_memories"})
+	var none *sidechainLog
+	none.forkRun(run)
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/tunsuy/glaude/internal/acpclient"
 	"github.com/tunsuy/glaude/internal/coordinator"
+	"github.com/tunsuy/glaude/internal/memdir"
 	"github.com/tunsuy/glaude/internal/transcript"
 	"github.com/tunsuy/glaude/pkg/types"
 )
@@ -70,6 +71,40 @@ func (l *sidechainLog) open(req coordinator.SpawnRequest, agentID coordinator.Ag
 	}
 	actual, _ := l.logs.LoadOrStore(agentID, &agentLog{sc: sc, logf: l.logf})
 	return actual.(*agentLog)
+}
+
+// forkRun logs one finished memory fork (extraction, auto dream) to
+// <session>/agents/<querySource>.jsonl: the prompt it was sent, its messages
+// with every tool call's input and result, and how it ended. All runs of a
+// source in a session share the file; each ends with a result or error entry.
+func (l *sidechainLog) forkRun(r memdir.ForkRun) {
+	if l == nil {
+		return
+	}
+	sid, path := r.SessionID, r.TranscriptPath
+	if path == "" {
+		l.mu.RLock()
+		rec := l.rec
+		l.mu.RUnlock()
+		sid, path = rec.SessionID(), rec.Path()
+	}
+	sc := transcript.NewSidechain(path, sid, r.QuerySource, r.QuerySource)
+	if sc == nil {
+		return
+	}
+	alog := &agentLog{sc: sc, logf: l.logf}
+	for _, m := range r.Prompt {
+		alog.message(m)
+	}
+	for _, m := range r.Messages {
+		alog.message(m)
+	}
+	elapsed := r.End.Sub(r.Start).Milliseconds()
+	if r.Err != nil {
+		alog.add(transcript.SidechainEntry{Type: transcript.SidechainError, Error: r.Err.Error(), Model: r.Model, DurationMs: elapsed})
+		return
+	}
+	alog.add(transcript.SidechainEntry{Type: transcript.SidechainResult, StopReason: "end_turn", Model: r.Model, DurationMs: elapsed})
 }
 
 // agentLog writes one delegated agent's entries; write failures go to the

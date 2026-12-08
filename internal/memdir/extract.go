@@ -46,6 +46,9 @@ type ExtractMemoriesConfig struct {
 	// Bootstrap logs it to the turn-timing log under query_source
 	// "extract_memories".
 	OnUsage func(engine.ForkUsage)
+	// OnRun receives each finished extraction fork with its messages (nil =
+	// discard). Bootstrap writes it to the session's sidechain log.
+	OnRun func(ForkRun)
 }
 
 // DefaultExtractConfig returns the default extraction configuration.
@@ -157,7 +160,7 @@ func ExecuteExtractMemories(
 
 	// Run the forked agent. Errors are logged but not propagated —
 	// extraction is best-effort and must not affect the main session.
-	refused, err := runMemoryFork(ctx, hookCtx.Engine, forkedCfg)
+	refused, err := runMemoryFork(ctx, hookCtx.Engine, forkedCfg, cfg.OnRun)
 	ok = err == nil
 	if err != nil {
 		logf(cfg.Logf, "memdir: extract memories: %v", err)
