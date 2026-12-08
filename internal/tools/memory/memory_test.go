@@ -3,6 +3,7 @@ package memory_test
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/tunsuy/glaude/internal/tools"
@@ -113,6 +114,24 @@ func TestMemoryWriteTool_ValidateInput(t *testing.T) {
 				t.Errorf("ValidateInput.OK: got %v, want %v (reason: %s)", result.OK, tt.wantOK, result.Reason)
 			}
 		})
+	}
+}
+
+// The refusal names the expected fields and the ones received (never their
+// values), so the model can correct the call and the user can see what was sent.
+func TestMemoryWriteTool_RefusalNamesFields(t *testing.T) {
+	tool := memory.MemoryWriteTool
+	result, err := tool.ValidateInput(newInput(map[string]any{"name": "my_note", "content": "SECRET-BODY"}), nil)
+	if err != nil {
+		t.Fatalf("ValidateInput error: %v", err)
+	}
+	want := `title is required: MemoryWrite takes "title" and "content" as non-empty strings (received fields: content, name)`
+	if result.OK || result.Reason != want {
+		t.Errorf("reason = %q, want %q", result.Reason, want)
+	}
+	result, _ = tool.ValidateInput(newInput(map[string]any{}), nil)
+	if !strings.Contains(result.Reason, "title is required") || !strings.Contains(result.Reason, "received fields: none") {
+		t.Errorf("empty input reason = %q", result.Reason)
 	}
 }
 

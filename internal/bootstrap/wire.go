@@ -277,7 +277,9 @@ func BuildContainer(opts ContainerOptions) (*AppContainer, error) {
 
 	// Register memory stop hooks (extract + auto dream).
 	memoryStore := buildMemoryStore(settings, opts.WorkingDir)
-	registerMemoryStopHooks(stopHooks, settings, memoryStore, engineDebugLogf(opts))
+	// Logs of delegated agents and memory forks, next to the session transcript.
+	sidechains := newSidechainLog(engineDebugLogf(opts))
+	registerMemoryStopHooks(stopHooks, settings, memoryStore, engineDebugLogf(opts), sidechains)
 
 	// ── Phase 8: Engine construction ─────────────────────────────────────────
 	router := wireTiers(opts, apiClient)
@@ -302,7 +304,6 @@ func BuildContainer(opts ContainerOptions) (*AppContainer, error) {
 	// ACP external agents (grok, opencode, settings acpAgents): long-lived
 	// sessions; permission requests go through permChecker.
 	acpAgents := buildACPManager(opts, settings, agentProfiles, permChecker, store)
-	sidechains := newSidechainLog(engineDebugLogf(opts))
 
 	coord := coordinator.New(coordinator.Config{
 		CoordinatorMode:  true,
@@ -427,7 +428,8 @@ func BuildContainerWithClient(opts ContainerOptions, client api.Client) (*AppCon
 	// ── Phase 7.5: StopHook registry ─────────────────────────────────────────
 	stopHooksTest := engine.NewStopHookRegistry()
 	testMemoryStore := buildMemoryStore(settings, opts.WorkingDir)
-	registerMemoryStopHooks(stopHooksTest, settings, testMemoryStore, engineDebugLogf(opts))
+	sidechains := newSidechainLog(engineDebugLogf(opts))
+	registerMemoryStopHooks(stopHooksTest, settings, testMemoryStore, engineDebugLogf(opts), sidechains)
 
 	// ── Phase 7.6: Message queue + query guard (mid-session messaging) ───────
 	mqTest := msgqueue.NewMessageQueue()
@@ -457,7 +459,6 @@ func BuildContainerWithClient(opts ContainerOptions, client api.Client) (*AppCon
 	onStatusChange := buildOnStatusChangeFn(agentEventCh)
 
 	acpAgents := buildACPManager(opts, settings, agentProfilesTest, permChecker, store)
-	sidechains := newSidechainLog(engineDebugLogf(opts))
 
 	coord := coordinator.New(coordinator.Config{
 		CoordinatorMode:  true,
@@ -571,6 +572,7 @@ func registerMemoryStopHooks(
 	settings *config.LayeredSettings,
 	store *memdir.MemoryStore,
 	debugLogf func(string, ...any),
+	sidechains *sidechainLog,
 ) {
 	enabled := memdir.IsAutoMemoryEnabled(false, settingsAutoMemoryEnabled(settings))
 
@@ -578,6 +580,7 @@ func registerMemoryStopHooks(
 	extractCfg.Store = store
 	extractCfg.Logf = debugLogf
 	extractCfg.OnUsage = logForkUsage(turnlog.DefaultPath(), debugLogf)
+	extractCfg.OnRun = sidechains.forkRun
 	extractCfg.Enabled = memdir.IsExtractMemoriesEnabled(false, settingsAutoMemoryEnabled(settings))
 	stopHooks.Register("extract_memories", func(ctx context.Context, hookCtx *engine.StopHookContext) {
 		if !enabled {
@@ -590,6 +593,7 @@ func registerMemoryStopHooks(
 	dreamCfg.Store = store
 	dreamCfg.Logf = debugLogf
 	dreamCfg.OnUsage = extractCfg.OnUsage
+	dreamCfg.OnRun = extractCfg.OnRun
 	dreamCfg.Enabled = memdir.IsAutoDreamEnabled(false, settingsAutoMemoryEnabled(settings))
 	stopHooks.Register("auto_dream", func(ctx context.Context, hookCtx *engine.StopHookContext) {
 		if !enabled {

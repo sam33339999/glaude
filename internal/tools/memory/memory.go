@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/tunsuy/glaude/internal/memdir"
@@ -228,15 +229,34 @@ func (t *memoryWriteTool) ValidateInput(input tools.Input, _ *tools.UseContext) 
 		return tools.ValidationResult{OK: false, Reason: fmt.Sprintf("invalid input JSON: %v", err)}, nil
 	}
 	if in.Title == "" {
-		return tools.ValidationResult{OK: false, Reason: "title is required"}, nil
+		return tools.ValidationResult{OK: false, Reason: missingWriteField("title", input)}, nil
 	}
 	if in.Content == "" {
-		return tools.ValidationResult{OK: false, Reason: "content is required"}, nil
+		return tools.ValidationResult{OK: false, Reason: missingWriteField("content", input)}, nil
 	}
 	if err := memdir.ScanSecrets(in.Content); err != nil {
 		return tools.ValidationResult{OK: false, Reason: err.Error()}, nil
 	}
 	return tools.ValidationResult{OK: true}, nil
+}
+
+// missingWriteField is the refusal for a MemoryWrite call without field. It
+// names the expected fields and the ones received (names only, no values):
+// the model reads it to correct the call, and when it does not, the message
+// shown to the user says what was actually sent.
+func missingWriteField(field string, input tools.Input) string {
+	var got map[string]json.RawMessage
+	_ = json.Unmarshal(input, &got)
+	keys := make([]string, 0, len(got))
+	for k := range got {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	received := "none"
+	if len(keys) > 0 {
+		received = strings.Join(keys, ", ")
+	}
+	return fmt.Sprintf(`%s is required: MemoryWrite takes "title" and "content" as non-empty strings (received fields: %s)`, field, received)
 }
 
 // UserFacingName returns a human-readable label for the tool call.

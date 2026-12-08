@@ -31,6 +31,8 @@ type AutoDreamConfig struct {
 	// OnUsage receives each dream fork's API usage (nil = discard); see
 	// ExtractMemoriesConfig.OnUsage.
 	OnUsage func(engine.ForkUsage)
+	// OnRun receives each finished dream fork; see ExtractMemoriesConfig.OnRun.
+	OnRun func(ForkRun)
 }
 
 // DefaultAutoDreamConfig returns the default auto-dream configuration.
@@ -75,7 +77,7 @@ func ExecuteAutoDream(ctx context.Context, hookCtx *engine.StopHookContext, cfg 
 		OnUsage:         cfg.OnUsage,
 	}
 
-	refused, err := runMemoryFork(ctx, hookCtx.Engine, forkedCfg)
+	refused, err := runMemoryFork(ctx, hookCtx.Engine, forkedCfg, cfg.OnRun)
 	if err != nil {
 		logf(cfg.Logf, "memdir: auto dream: %v", err)
 	}
@@ -107,7 +109,7 @@ func RunManualDream(ctx context.Context, eng engine.QueryEngine, cache *engine.C
 		QuerySource:     manualDreamQuerySource,
 		MaxTurns:        autoDreamMaxTurns,
 		AllowedTools:    memoryToolNames,
-	})
+	}, nil)
 	if err != nil {
 		return err
 	}

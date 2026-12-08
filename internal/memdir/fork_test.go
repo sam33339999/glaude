@@ -67,7 +67,7 @@ func TestRunMemoryFork_SurfacesRefusedCalls(t *testing.T) {
 	refused, err := runMemoryFork(context.Background(), eng, engine.ForkedAgentConfig{
 		CacheSafeParams: &engine.CacheSafeParams{ToolUseContext: parentCtx},
 		QuerySource:     "extract_memories",
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,6 +85,76 @@ func TestRunMemoryFork_SurfacesRefusedCalls(t *testing.T) {
 	}
 }
 
+// The finished run is handed over whole: prompt, the fork's messages, the
+// parent session it belongs to.
+func TestRunMemoryFork_ReportsRun(t *testing.T) {
+	msgs := refusedWrite("w1", "title is required")
+	prompt := []types.Message{{Role: types.RoleUser, Content: []types.ContentBlock{textBlock("extract please")}}}
+	var got []ForkRun
+	_, err := runMemoryFork(context.Background(), &scriptedEngine{msgs: msgs}, engine.ForkedAgentConfig{
+		PromptMessages:  prompt,
+		CacheSafeParams: &engine.CacheSafeParams{Model: "m-1", ToolUseContext: &tools.UseContext{SessionID: "s-1", TranscriptPath: "/x/s-1.jsonl"}},
+		QuerySource:     "extract_memories",
+	}, func(r ForkRun) { got = append(got, r) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("runs = %d, want 1", len(got))
+	}
+	r := got[0]
+	if r.QuerySource != "extract_memories" || r.SessionID != "s-1" || r.TranscriptPath != "/x/s-1.jsonl" || r.Model != "m-1" {
+		t.Errorf("run identity = %+v", r)
+	}
+	if len(r.Prompt) != 1 || len(r.Messages) != len(msgs) || r.Err != nil || r.End.Before(r.Start) {
+		t.Errorf("run content: prompt=%d messages=%d err=%v", len(r.Prompt), len(r.Messages), r.Err)
+	}
+}
+
+func okWrite(id string) []types.Message {
+	name := "MemoryWrite"
+	return []types.Message{
+		{Role: types.RoleAssistant, Content: []types.ContentBlock{{Type: types.ContentTypeToolUse, ID: &id, Name: &name}}},
+		{Role: types.RoleUser, Content: []types.ContentBlock{{
+			Type: types.ContentTypeToolResult, ToolUseID: &id,
+			Content: []types.ContentBlock{textBlock("Memory saved")},
+		}}},
+	}
+}
+
+// A call refused for its input that the model then repeats correctly saved
+// the memory: reporting "could not be saved" would be false.
+func TestRunMemoryFork_RetriedRefusalIsNotReported(t *testing.T) {
+	sink := &recSink{}
+	msgs := append(refusedWrite("w1", "title is required"), okWrite("w2")...)
+	refused, err := runMemoryFork(context.Background(), &scriptedEngine{msgs: msgs}, engine.ForkedAgentConfig{
+		CacheSafeParams: &engine.CacheSafeParams{ToolUseContext: &tools.UseContext{MemoryEvents: sink}},
+		QuerySource:     "extract_memories",
+	}, nil)
+	if err != nil || refused != nil {
+		t.Fatalf("err=%v refused=%v, want neither", err, refused)
+	}
+	if len(sink.evs) != 0 {
+		t.Fatalf("events = %+v, want none", sink.evs)
+	}
+}
+
+// A refusal after the last success was never made good and is still reported.
+func TestRunMemoryFork_RefusalAfterSuccessIsReported(t *testing.T) {
+	sink := &recSink{}
+	msgs := append(okWrite("w1"), refusedWrite("w2", "content is required")...)
+	refused, _ := runMemoryFork(context.Background(), &scriptedEngine{msgs: msgs}, engine.ForkedAgentConfig{
+		CacheSafeParams: &engine.CacheSafeParams{ToolUseContext: &tools.UseContext{MemoryEvents: sink}},
+		QuerySource:     "extract_memories",
+	}, nil)
+	if refused == nil || !strings.Contains(refused.Error(), "1 memory tool call(s) refused: content is required") {
+		t.Fatalf("refused = %v", refused)
+	}
+	if len(sink.evs) != 1 {
+		t.Fatalf("events = %+v, want one", sink.evs)
+	}
+}
+
 func TestRunMemoryFork_ToolReportedFailureIsNotDoubled(t *testing.T) {
 	sink := &recSink{}
 	eng := &scriptedEngine{msgs: refusedWrite("w1", "write memory: disk full")}
@@ -94,7 +164,7 @@ func TestRunMemoryFork_ToolReportedFailureIsNotDoubled(t *testing.T) {
 	refused, err := runMemoryFork(context.Background(), eng2, engine.ForkedAgentConfig{
 		CacheSafeParams: &engine.CacheSafeParams{ToolUseContext: &tools.UseContext{MemoryEvents: sink}},
 		QuerySource:     "extract_memories",
-	})
+	}, nil)
 	if err != nil || refused != nil {
 		t.Fatalf("err=%v refused=%v, want neither", err, refused)
 	}

@@ -100,3 +100,4 @@ source_files: [discover.go, dream.go, extract.go, extract_prompt.go, extract_thr
 ## Design Notes
 
 - **2026-09-23 基座换库（agtkeel import-swap）**：可复用 agent 内核已逐字提取到 `github.com/tunsuy/agtkeel`（MIT），本包 import 随之改写：`internal/{api,compact,msgqueue,engine,session,permissions,hooks,mcp,config}` → `agtkeel/*`、`internal/tools`（接口契约+注册表）→ `agtkeel/tools`、`pkg/types` → `agtkeel/types`、`pkg/utils/{fs,ids}` → `agtkeel/utils/*`。本包代码**仅 import 路径重写，零逻辑改动**，`go build`/`go vet`/`go test -race ./...` 全绿。已知表现局限：docgen 依赖图按本模块前缀分类，agtkeel 视作第三方库，故上方 Imports 栏不再展示内核依赖（与 cobra 等一致）。
+- **2026-12-09 萃取誤報「could not be saved」（fix/memory-extract-false-refusal）**：模型送出缺 `title` 的 MemoryWrite 被 ValidateInput 擋下後常會自行重試成功，但 `failedMemoryCalls` 仍把那次算成失敗。現在失敗之後同一工具有成功呼叫就不計（代價：同一次 fork 內不相干的另一筆成功也會蓋掉前面的失敗）。`runMemoryFork` 新增 `onRun`，把整次執行（`ForkRun`：prompt、訊息、錯誤、所屬 session）交給 bootstrap 落檔——之前 fork 不留任何痕跡，無從得知模型實際送了什麼。MemoryWrite 的拒絕訊息改為列出預期欄位與實際收到的欄位名（不含值）。
