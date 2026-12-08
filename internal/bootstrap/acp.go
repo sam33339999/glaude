@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/tunsuy/glaude/internal/acpclient"
@@ -16,6 +17,7 @@ import (
 	"github.com/tunsuy/glaude/internal/state"
 	"github.com/tunsuy/glaude/internal/tools"
 	"github.com/tunsuy/glaude/internal/tools/agent"
+	"github.com/tunsuy/glaude/internal/transcript"
 )
 
 // resolveACPSpecs merges settings onto the built-in ACP agent presets and
@@ -98,7 +100,11 @@ func buildACPManager(opts ContainerOptions, settings *config.LayeredSettings, pr
 // delivered through SendMessage (inbox) are sent as further turns of the same
 // ACP session — which is shared by every delegation to that agent in this
 // glaude process, so the agent keeps what it already read.
-func withACPDispatch(mgr *acpclient.Manager, store *state.AppStateStore, onProgress coordinator.OnProgressFn, base coordinator.RunAgentFn) coordinator.RunAgentFn {
+//
+// Each delegation is logged to its own sidechain file (see sidechainLog):
+// what was sent, the agent's text, thoughts, tool calls and plans, and how
+// each turn ended.
+func withACPDispatch(mgr *acpclient.Manager, store *state.AppStateStore, onProgress coordinator.OnProgressFn, sidechains *sidechainLog, base coordinator.RunAgentFn) coordinator.RunAgentFn {
 	if mgr == nil {
 		return base
 	}
@@ -120,6 +126,9 @@ func withACPDispatch(mgr *acpclient.Manager, store *state.AppStateStore, onProgr
 			}
 		}
 
+		alog := sidechains.open(req, agentID)
+		progress := acpProgress(emit)
+
 		var turns []string
 		if _, resumed := started.LoadOrStore(agentID, struct{}{}); !resumed {
 			turns = append(turns, req.Prompt)
@@ -132,7 +141,20 @@ func withACPDispatch(mgr *acpclient.Manager, store *state.AppStateStore, onProgr
 			text := strings.Join(turns, "\n\n")
 			turns = nil
 			cwd := store.GetState().WorkingDir
-			res, err := mgr.PromptWithModel(ctx, req.SubagentType, cwd, req.Model, text, acpProgress(emit))
+			alog.userText(text)
+			turn := newACPTurnLog(alog)
+			began := time.Now()
+			res, err := mgr.PromptWithModel(ctx, req.SubagentType, cwd, req.Model, text, func(e acpclient.Event) {
+				turn.event(e)
+				progress(e)
+			})
+			turn.finish()
+			elapsed := time.Since(began).Milliseconds()
+			if err != nil {
+				alog.add(transcript.SidechainEntry{Type: transcript.SidechainError, Error: err.Error(), Model: req.Model, DurationMs: elapsed})
+			} else {
+				alog.add(transcript.SidechainEntry{Type: transcript.SidechainResult, StopReason: res.StopReason, Model: req.Model, DurationMs: elapsed})
+			}
 			if res.Restarted {
 				notes = append(notes, fmt.Sprintf("[note: the %s process had exited; this turn ran in a new session without earlier context]", req.SubagentType))
 			}

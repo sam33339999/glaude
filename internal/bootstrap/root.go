@@ -226,6 +226,7 @@ func runInteractive(f *rootFlags, opts ContainerOptions) error {
 	// BF-18: persist conversation turns to the session JSONL.
 	rec := openTranscript(opts.WorkingDir, sid, len(msgs))
 	defer rec.Close()
+	container.AttachTranscript(rec)
 
 	// Set up graceful shutdown on SIGINT / SIGTERM.
 	sigCh := make(chan os.Signal, 1)
@@ -295,6 +296,7 @@ func runHeadless(f *rootFlags, extraArgs []string, opts ContainerOptions) error 
 	// BF-18: persist the headless turn to the session JSONL.
 	rec := openTranscript(opts.WorkingDir, sid, len(msgs))
 	defer rec.Close()
+	container.AttachTranscript(rec)
 
 	// Collect the prompt: positional args, then fall back to stdin.
 	prompt, err := collectHeadlessPrompt(extraArgs)
