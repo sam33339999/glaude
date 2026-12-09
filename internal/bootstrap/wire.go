@@ -77,6 +77,11 @@ type ContainerOptions struct {
 	// AppendSystemPrompt is --append-system-prompt: added to the end of the
 	// main system prompt (TUI and -p).
 	AppendSystemPrompt string
+	// AllowedTools and DisallowedTools are --allowed-tools / --disallowed-tools:
+	// permission rules in the settings.json syntax ("Bash", "Bash(git:*)"),
+	// added as allow and deny rules for this run.
+	AllowedTools    []string
+	DisallowedTools []string
 }
 
 // AppContainer holds all wired application dependencies.
@@ -232,8 +237,14 @@ func BuildContainer(opts ContainerOptions) (*AppContainer, error) {
 
 	// ── Phase 7: Permission checker (HIL support) ────────────────────────────
 	// Create permission channels for TUI ↔ Engine communication.
-	askCh := make(chan permissions.AskRequest, 1)
-	respCh := make(chan permissions.AskResponse, 1)
+	// Headless runs have nobody to answer a permission dialog: nil channels
+	// make the checker deny an ask with a reason instead of waiting forever.
+	var askCh chan permissions.AskRequest
+	var respCh chan permissions.AskResponse
+	if !opts.Headless {
+		askCh = make(chan permissions.AskRequest, 1)
+		respCh = make(chan permissions.AskResponse, 1)
+	}
 
 	// BF-08: AskUserQuestion HIL channels (same pattern as permissions).
 	// Headless runs have no user to answer: nil channels make the tool report
@@ -397,8 +408,14 @@ func BuildContainerWithClient(opts ContainerOptions, client api.Client) (*AppCon
 	}))
 
 	// ── Phase 7: Permission checker (HIL support) ────────────────────────────
-	askCh := make(chan permissions.AskRequest, 1)
-	respCh := make(chan permissions.AskResponse, 1)
+	// Headless runs have nobody to answer a permission dialog: nil channels
+	// make the checker deny an ask with a reason instead of waiting forever.
+	var askCh chan permissions.AskRequest
+	var respCh chan permissions.AskResponse
+	if !opts.Headless {
+		askCh = make(chan permissions.AskRequest, 1)
+		respCh = make(chan permissions.AskResponse, 1)
+	}
 
 	// BF-08: AskUserQuestion HIL channels (nil in headless → honest error).
 	var qAskCh chan types.QuestionRequest
@@ -1295,8 +1312,27 @@ func buildAppState(settings *config.LayeredSettings, opts ContainerOptions, mode
 		appState.Settings = *settings.Merged
 	}
 	applySettingsPermissions(&appState.ToolPermissionContext, settings)
+	applyCLIPermissionRules(&appState.ToolPermissionContext, opts.AllowedTools, opts.DisallowedTools)
 
 	return appState
+}
+
+// applyCLIPermissionRules adds the --allowed-tools / --disallowed-tools rules
+// to the permission context the checker starts from. Blank entries are skipped.
+func applyCLIPermissionRules(pc *types.ToolPermissionContext, allow, deny []string) {
+	add := func(rules *types.ToolPermissionRulesBySource, list []string) {
+		for _, r := range list {
+			if r = strings.TrimSpace(r); r == "" {
+				continue
+			}
+			if *rules == nil {
+				*rules = make(types.ToolPermissionRulesBySource)
+			}
+			(*rules)[types.RuleSourceCLI] = append((*rules)[types.RuleSourceCLI], r)
+		}
+	}
+	add(&pc.AlwaysAllowRules, allow)
+	add(&pc.AlwaysDenyRules, deny)
 }
 
 // applySettingsPermissions loads settings.json permissions (allow/deny/ask

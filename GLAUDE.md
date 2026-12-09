@@ -192,7 +192,7 @@ See `docs/project/design/codemode.md`.
 
 ### Permission Pipeline (9 Layers)
 ```
-bypass → deny rules → validate → hooks → allow rules → ask rules →
+deny rules → bypass → validate → hooks → allow rules → ask rules →
 mode default → tool-specific → default ask/allow
 ```
 
