@@ -33,7 +33,7 @@ var builtinProfiles = []*AgentProfile{
 		SystemPrompt: exploreSystemPrompt,
 		ToolFilter: ToolFilter{
 			Mode:  ToolFilterAllowlist,
-			Tools: []string{"Read", "Glob", "Grep", "Bash", "WebSearch", "WebFetch"},
+			Tools: []string{"Read", "Glob", "Grep", "Bash", "BashOutput", "WebSearch", "WebFetch"},
 		},
 		Model:             "lite",
 		MaxTurns:          20,
@@ -49,7 +49,7 @@ var builtinProfiles = []*AgentProfile{
 		SystemPrompt: planSystemPrompt,
 		ToolFilter: ToolFilter{
 			Mode:  ToolFilterAllowlist,
-			Tools: []string{"Read", "Glob", "Grep", "Bash", "WebSearch", "WebFetch"},
+			Tools: []string{"Read", "Glob", "Grep", "Bash", "BashOutput", "WebSearch", "WebFetch"},
 		},
 		CanSpawnSubAgents: false,
 	},
@@ -62,7 +62,7 @@ var builtinProfiles = []*AgentProfile{
 		SystemPrompt: verifySystemPrompt,
 		ToolFilter: ToolFilter{
 			Mode:  ToolFilterAllowlist,
-			Tools: []string{"Read", "Bash", "Grep", "Glob"},
+			Tools: []string{"Read", "Bash", "BashOutput", "KillShell", "Grep", "Glob"},
 		},
 		CanSpawnSubAgents: false,
 	},

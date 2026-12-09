@@ -112,7 +112,7 @@ func (m AppModel) spinnerStatus() spinnerStatus {
 	// request is estimated from streamed characters (~4 chars per token)
 	// until the API reports its usage.
 	tokens := m.queryOutputTokens + m.streamedChars/4
-	return spinnerStatus{tool: m.activeTool, outputTokens: tokens}
+	return spinnerStatus{tool: m.activeTool, outputTokens: tokens, progress: m.toolProgress}
 }
 
 // viewportHeight returns the available height for the message viewport.

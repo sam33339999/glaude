@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"time"
 )
 
 // Input represents tool call input parameters (a JSON object).
@@ -219,6 +220,15 @@ type Result struct {
 	// ContextModifier optionally mutates the UseContext after the call.
 	// MUST be nil when IsConcurrencySafe returns true (enforced by engine).
 	ContextModifier func(*UseContext)
+}
+
+// ToolProgress is the progress payload a long-running tool reports through
+// OnProgressFn while it runs: how long it has been running and a one-line
+// status (e.g. the command's latest output line). Consumers show it next to
+// the running tool; it never reaches the model.
+type ToolProgress struct {
+	Elapsed time.Duration
+	Detail  string
 }
 
 // OnProgressFn is called by long-running tools to report intermediate progress.

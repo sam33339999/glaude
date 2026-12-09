@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/tunsuy/glaude/internal/memdir"
+	"github.com/tunsuy/glaude/internal/tools"
 	"github.com/tunsuy/glaude/pkg/types"
 )
 
@@ -48,6 +49,12 @@ type StreamToolUseInputDeltaMsg struct {
 type StreamToolUseCompleteMsg struct {
 	ToolUseID string
 	ToolInput string
+}
+
+// StreamToolProgressMsg carries a progress tick of the running tool.
+type StreamToolProgressMsg struct {
+	ToolUseID string
+	Progress  tools.ToolProgress
 }
 
 // StreamToolResultMsg is emitted after a tool finishes executing.

@@ -32,6 +32,8 @@ func RegisterBuiltinTools(reg *tools.Registry, pool *agtmcp.Pool) {
 
 	// ── Shell ────────────────────────────────────────────────────────────────
 	reg.Register(shell.BashTool)
+	reg.Register(shell.BashOutputTool)
+	reg.Register(shell.KillShellTool)
 
 	// ── Web ──────────────────────────────────────────────────────────────────
 	reg.Register(web.WebSearchTool)

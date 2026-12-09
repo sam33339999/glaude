@@ -90,7 +90,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m = m.appendStreamDelta(msg.Delta)
 		m.streamingHasMsg = true
 		m.streamedChars += len([]rune(msg.Delta))
-		m.activeTool = ""
+		m.activeTool, m.toolProgress = "", ""
 		// Coalesce bursts of tokens into one re-render per streamFlushInterval
 		// instead of re-rendering on every delta.
 		if m.streamFlushPending {
@@ -109,14 +109,14 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.streamedChars += len([]rune(msg.Delta))
-		m.activeTool = ""
+		m.activeTool, m.toolProgress = "", ""
 		return m, waitForStreamEvent(m.streamCh)
 
 	case StreamToolUseStartMsg:
 		if m.streamCh == nil {
 			return m, nil
 		}
-		m.activeTool = msg.ToolName
+		m.activeTool, m.toolProgress = msg.ToolName, ""
 		m.turnStats.toolCalls++
 		return m, waitForStreamEvent(m.streamCh)
 
@@ -132,10 +132,21 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, waitForStreamEvent(m.streamCh)
 
+	case StreamToolProgressMsg:
+		if m.streamCh == nil {
+			return m, nil
+		}
+		m.toolProgress = formatDuration(msg.Progress.Elapsed)
+		if msg.Progress.Detail != "" {
+			m.toolProgress += " · " + msg.Progress.Detail
+		}
+		return m, waitForStreamEvent(m.streamCh)
+
 	case StreamToolResultMsg:
 		if m.streamCh == nil {
 			return m, nil
 		}
+		m.toolProgress = ""
 		return m, waitForStreamEvent(m.streamCh)
 
 	case StreamAssistantTurnMsg:
@@ -161,7 +172,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m = m.noteStreamUserTurn()
 		}
 		// A user turn after tool use carries the tool results: the tools ran.
-		m.activeTool = ""
+		m.activeTool, m.toolProgress = "", ""
 		m.syncViewportContent()
 		return m, waitForStreamEvent(m.streamCh)
 
@@ -780,7 +791,7 @@ func (m AppModel) recordUsage(u *TokenUsage) AppModel {
 
 // resetQueryFeedback clears the per-query spinner state.
 func (m AppModel) resetQueryFeedback() AppModel {
-	m.activeTool = ""
+	m.activeTool, m.toolProgress = "", ""
 	m.streamedChars = 0
 	m.queryOutputTokens = 0
 	// The loop has exited, so this turn's user bubble is in GetMessages.

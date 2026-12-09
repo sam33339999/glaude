@@ -215,8 +215,9 @@ func runInteractive(f *rootFlags, opts ContainerOptions) error {
 	if err != nil {
 		return fmt.Errorf("bootstrap: build container: %w", err)
 	}
-	// Stop external ACP agent processes on exit.
+	// Stop external ACP agent processes and background Bash jobs on exit.
 	defer container.Close() //nolint:errcheck
+	killJobsOnHangup()
 
 	// Apply permission flags to the app state.
 	applyPermissionFlags(container, f)

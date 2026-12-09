@@ -33,6 +33,7 @@ import (
 	cmtool "github.com/tunsuy/glaude/internal/tools/codemode"
 	"github.com/tunsuy/glaude/internal/tools/interact"
 	"github.com/tunsuy/glaude/internal/tools/misc"
+	"github.com/tunsuy/glaude/internal/tools/shell"
 	"github.com/tunsuy/glaude/pkg/types"
 
 	"github.com/tunsuy/glaude/internal/textutil"
@@ -149,9 +150,15 @@ func (c *AppContainer) AttachTranscript(rec *transcript.Recorder) {
 	c.sidechains.attach(rec)
 }
 
-// Close releases resources owned by the container (external agent processes).
+// Close releases resources owned by the container: background Bash jobs
+// (they run in their own process groups and would outlive the session) and
+// external agent processes.
 func (c *AppContainer) Close() error {
-	if c == nil || c.ACPAgents == nil {
+	if c == nil {
+		return nil
+	}
+	shell.Jobs.KillAll()
+	if c.ACPAgents == nil {
 		return nil
 	}
 	return c.ACPAgents.Close()
@@ -324,6 +331,14 @@ func BuildContainer(opts ContainerOptions) (*AppContainer, error) {
 		SummaryGenerator: coordinator.DefaultSummaryGenerator,
 	})
 	agentCoord := coordinator.NewAgentCoordinator(coord)
+	// Background Bash jobs report back to the conversation that started them.
+	// Headless runs drain no notices (the run ends with its turn), so they
+	// get no notifier and Bash keeps killing commands at their timeout.
+	if opts.Headless {
+		shell.Jobs.SetNotifier(nil)
+	} else {
+		shell.Jobs.SetNotifier(bashJobNotifier(mq, agentCoord, engineDebugLogf(opts)))
+	}
 
 	return &AppContainer{
 		QueryEngine:      eng,
@@ -756,7 +771,7 @@ func buildRunAgentFn(
 
 		emitProgress("Starting", desc)
 
-		lastText, collected, cutOff, runErr := collectSubAgentRun(msgCh, seed, emitProgress, alog.message)
+		lastText, collected, cutOff, runErr := collectSubAgentRun(msgCh, seed, emitProgress, alog.message, toolCallLabel(reg))
 
 		// Retain the final state for resume-on-message (even on error, so a
 		// follow-up can pick up where the agent left off).
@@ -982,8 +997,14 @@ func collectSubAgentRun(
 	seed []types.Message,
 	emitProgress func(activity, detail string),
 	record func(types.Message),
+	toolLabel func(name, input string) string,
 ) (string, []types.Message, bool, error) {
 	collected := append([]types.Message(nil), seed...)
+	// calls maps a tool call ID to its tool name and panel label (e.g.
+	// "Bash(npm test)"), known once the call's input is complete; progress
+	// lines reuse them.
+	type toolCall struct{ name, label string }
+	calls := make(map[string]toolCall)
 	var lastText string
 	var cutOff bool
 	// lastAssistantText holds the text of the most recent assistant message
@@ -1020,7 +1041,23 @@ func collectSubAgentRun(
 			emitProgress("Running "+msg.ToolName, "")
 
 		case engine.MsgTypeToolUseInputDelta:
-			emitProgress("Running "+msg.ToolName, truncateDetail(msg.InputDelta))
+			// Raw JSON fragments are not shown: the last one ("timeout":…})
+			// would stay on the panel for the whole run. The label arrives
+			// with ToolUseComplete.
+
+		case engine.MsgTypeToolUseComplete:
+			label := msg.ToolName
+			if toolLabel != nil {
+				label = toolLabel(msg.ToolName, msg.ToolInput)
+			}
+			calls[msg.ToolUseID] = toolCall{name: msg.ToolName, label: label}
+			emitProgress("Running "+msg.ToolName, truncateDetail(label))
+
+		case engine.MsgTypeProgress:
+			if p, ok := msg.ProgressData.(tools.ToolProgress); ok {
+				c := calls[msg.ToolUseID]
+				emitProgress("Running "+c.name, truncateDetail(progressDetail(c.label, p)))
+			}
 
 		case engine.MsgTypeToolResult:
 			if msg.ToolResult != nil {
@@ -1153,6 +1190,38 @@ func loadCustomAgentProfiles(reg *agenttype.Registry, homeDir, workingDir string
 	}
 }
 
+// toolCallLabel returns a function naming a tool call by the tool's
+// user-facing label for its input (e.g. "Bash(npm test)").
+func toolCallLabel(reg *tools.Registry) func(name, input string) string {
+	return func(name, input string) string {
+		if reg == nil || input == "" {
+			return name
+		}
+		t, ok := reg.Get(name)
+		if !ok {
+			return name
+		}
+		if label := t.UserFacingName(json.RawMessage(input)); label != "" {
+			return label
+		}
+		return name
+	}
+}
+
+// progressDetail renders one progress tick of a running tool for the panel:
+// "Bash(npm test) · 1m12s · PASS src/foo.test.ts".
+func progressDetail(label string, p tools.ToolProgress) string {
+	parts := make([]string, 0, 3)
+	if label != "" {
+		parts = append(parts, label)
+	}
+	parts = append(parts, shell.FormatElapsed(p.Elapsed))
+	if p.Detail != "" {
+		parts = append(parts, p.Detail)
+	}
+	return strings.Join(parts, " · ")
+}
+
 // truncateDetail truncates a string to a short summary suitable for the
 // coordinator panel detail line.
 func truncateDetail(s string) string {
@@ -1183,6 +1252,11 @@ func buildOnProgressFn(ch chan<- coordinator.Event) coordinator.OnProgressFn {
 // buildOnStatusChangeFn creates an OnStatusChangeFn that pushes events to the channel.
 func buildOnStatusChangeFn(ch chan<- coordinator.Event) coordinator.OnStatusChangeFn {
 	return func(agentID coordinator.AgentID, description, name, agentType string, status coordinator.AgentStatus, result, summary string) {
+		if status == coordinator.AgentStatusStopped {
+			// A stopped agent's background commands stop with it: they must
+			// not linger, nor wake the agent again when they finish.
+			shell.Jobs.KillAgent(string(agentID))
+		}
 		select {
 		case ch <- coordinator.Event{
 			Kind:        coordinator.EventStatusChange,

@@ -5,12 +5,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/tunsuy/glaude/internal/engine"
 	"github.com/tunsuy/glaude/internal/state"
+	"github.com/tunsuy/glaude/internal/tools"
 	"github.com/tunsuy/glaude/pkg/types"
 )
 
@@ -330,6 +332,24 @@ func TestUpdate_ToolStartSetsSpinnerTool(t *testing.T) {
 	m.isLoading, m.showSpinner = true, true
 	if !strings.Contains(stripANSI(m.View().Content), "Searching…") {
 		t.Error("spinner should describe the running tool")
+	}
+}
+
+// A running tool's progress ticks show after the spinner line and are
+// cleared when the tool's result arrives.
+func TestUpdate_ToolProgressShowsOnSpinner(t *testing.T) {
+	m := newTestModel()
+	m.streamCh = make(chan engine.Msg, 1)
+	m = applyMsg(m, StreamToolUseStartMsg{ToolUseID: "x", ToolName: "Bash"})
+	m = applyMsg(m, StreamToolProgressMsg{ToolUseID: "x", Progress: tools.ToolProgress{Elapsed: 72 * time.Second, Detail: "PASS a.test.ts"}})
+	m.isLoading, m.showSpinner = true, true
+	view := stripANSI(m.View().Content)
+	if !strings.Contains(view, "Running command…") || !strings.Contains(view, "1m12s · PASS a.test.ts") {
+		t.Errorf("spinner must show the tool progress, got %q", view)
+	}
+	m = applyMsg(m, StreamToolResultMsg{ToolUseID: "x"})
+	if m.toolProgress != "" {
+		t.Errorf("tool result must clear progress, got %q", m.toolProgress)
 	}
 }
 

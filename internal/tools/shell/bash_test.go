@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tunsuy/glaude/internal/tools"
 	"github.com/tunsuy/glaude/internal/tools/shell"
@@ -167,22 +168,65 @@ func TestBashTool_Call_InvalidJSON(t *testing.T) {
 	}
 }
 
-func TestBashTool_Call_Timeout(t *testing.T) {
-	timeoutMs := 100 // 100ms
-	in, _ := json.Marshal(shell.BashInput{Command: "sleep 10", Timeout: &timeoutMs})
+// A command still running at its timeout is moved to the background instead
+// of being killed: the result names the job, and the job keeps running.
+func TestBashTool_Call_TimeoutMovesToBackground(t *testing.T) {
+	recordNotices(t)
+	timeoutMs := 100
+	in, _ := json.Marshal(shell.BashInput{Command: "echo early; sleep 10", Timeout: &timeoutMs})
 	result, err := shell.BashTool.Call(in, nil, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if !result.IsError {
-		t.Error("expected IsError=true for timed-out command")
+	if result.IsError {
+		t.Error("a command moved to the background is not an error")
 	}
-	content, ok := result.Content.(string)
+	out, ok := result.Content.(shell.BashOutput)
 	if !ok {
-		t.Fatalf("expected string content, got %T", result.Content)
+		t.Fatalf("expected BashOutput content, got %T", result.Content)
 	}
-	if !strings.Contains(content, "timed out") {
-		t.Errorf("expected 'timed out' in error message, got %q", content)
+	if out.Stdout != "early\n" {
+		t.Errorf("output so far must be returned, got %q", out.Stdout)
+	}
+	if !strings.Contains(out.MovedToBackground, "moved to the background") || !strings.Contains(out.MovedToBackground, "bash_") {
+		t.Fatalf("result must name the background job, got %q", out.MovedToBackground)
+	}
+	id := jobIDIn(t, out.MovedToBackground)
+	job, ok := shell.Jobs.Get(id)
+	if !ok {
+		t.Fatalf("job %s not registered", id)
+	}
+	if job.Status() != shell.JobRunning {
+		t.Errorf("job must still be running, got %s", job.Status())
+	}
+	block, _ := shell.BashTool.MapResultToToolResultBlock(out, "tu")
+	if strings.Contains(string(block), "Exit code") {
+		t.Errorf("a moved command has no exit code yet: %s", block)
+	}
+	// Output already returned is not repeated by the first BashOutput read.
+	first := callTool(t, shell.BashOutputTool, shell.BashOutputInput{BashID: id}, nil).Content.(string)
+	if strings.Contains(first, "early") {
+		t.Errorf("BashOutput repeated output the timeout result already returned: %q", first)
+	}
+}
+
+// Without a notifier (headless runs) nobody would hear from a background
+// job, so a timeout still kills the command and reports an error.
+func TestBashTool_Call_TimeoutWithoutNotifierKills(t *testing.T) {
+	shell.Jobs.SetNotifier(nil)
+	timeoutMs := 100
+	in, _ := json.Marshal(shell.BashInput{Command: "sleep 10", Timeout: &timeoutMs})
+	start := time.Now()
+	result, err := shell.BashTool.Call(in, nil, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Fatalf("timeout must kill the command, took %v", time.Since(start))
+	}
+	content, _ := result.Content.(string)
+	if !result.IsError || !strings.Contains(content, "timed out") {
+		t.Errorf("expected a timed-out error, got %+v", result)
 	}
 }
 
