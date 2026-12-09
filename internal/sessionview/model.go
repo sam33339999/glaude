@@ -62,3 +62,54 @@ type ImageRef struct {
 	MediaType string `json:"mediaType"`
 	Bytes     int    `json:"bytes"`
 }
+
+// Session is one conversation with the sidechain logs of its agents.
+type Session struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Items []Item `json:"items"`
+	// Agents holds every file of the session's agents/ directory, keyed by
+	// agent id (the file name without .jsonl).
+	Agents map[string]*AgentLog `json:"agents"`
+	// Unlinked lists the agents no tool call of the main conversation
+	// mentions (background memory forks, /<agent> slash commands), sorted.
+	// Every agent is either the target of one "spawn" call or in here.
+	Unlinked []string `json:"unlinked"`
+	// Skipped counts lines of the main file that could not be parsed.
+	Skipped int `json:"skipped"`
+}
+
+// AgentLog is one sidechain file.
+type AgentLog struct {
+	ID      string       `json:"id"`
+	Type    string       `json:"type"`
+	Entries []AgentEntry `json:"entries"`
+	// Rounds counts result and error entries: each closes one turn.
+	Rounds int `json:"rounds"`
+	// End is the last result or error entry; nil while the agent has not
+	// finished a turn.
+	End *AgentEntry `json:"end,omitempty"`
+	// Notifications are the task notifications the main conversation
+	// received for this agent (how a background agent's result comes back).
+	Notifications []Item `json:"notifications"`
+	Skipped       int    `json:"skipped"`
+	// Error is set when the file could not be read at all.
+	Error string `json:"error,omitempty"`
+}
+
+// AgentEntry is one step of an agent's log. Kind is "message" (Item set),
+// "tool" (an external agent's tool call: title and status only), "plan",
+// "notice", "result" or "error".
+type AgentEntry struct {
+	Kind       string    `json:"kind"`
+	Time       time.Time `json:"time"`
+	Item       *Item     `json:"item,omitempty"`
+	ToolCallID string    `json:"toolCallId,omitempty"`
+	Title      string    `json:"title,omitempty"`
+	Status     string    `json:"status,omitempty"`
+	Text       string    `json:"text,omitempty"`
+	StopReason string    `json:"stopReason,omitempty"`
+	Model      string    `json:"model,omitempty"`
+	DurationMs int64     `json:"durationMs,omitempty"`
+	Error      string    `json:"error,omitempty"`
+}
