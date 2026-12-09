@@ -414,8 +414,10 @@ func (c *coordinatorImpl) runAgentLoop(ctx context.Context, entry *agentEntry, d
 		durationMs := entry.finishedAt.Sub(entry.startedAt).Milliseconds()
 
 		// Build summary.
+		// The generator only sees the result text, which a failed or stopped
+		// agent does not have; those keep the status summary and its cause.
 		summary := summaryFor(entry)
-		if c.summaryGenerator != nil {
+		if c.summaryGenerator != nil && finalStatus == AgentStatusCompleted {
 			summary = c.summaryGenerator(entry.id, result)
 		}
 

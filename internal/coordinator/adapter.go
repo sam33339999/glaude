@@ -2,6 +2,7 @@ package coordinator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/tunsuy/glaude/internal/tools"
@@ -125,7 +126,20 @@ func (a *coordinatorAdapter) WaitForAgent(ctx context.Context, agentID string) (
 			return result, nil
 		}
 		if notif.Status == AgentStatusFailed {
-			return "", fmt.Errorf("agent %s failed: %s", agentID, notif.Summary)
+			// Return the agent's own error, as the already-finished path above
+			// does: callers add the "agent <id> failed" framing once.
+			a.impl.mu.RLock()
+			entry, exists := a.impl.agents[AgentID(agentID)]
+			a.impl.mu.RUnlock()
+			if exists {
+				entry.mu.Lock()
+				agentErr := entry.err
+				entry.mu.Unlock()
+				if agentErr != nil {
+					return "", agentErr
+				}
+			}
+			return "", errors.New(notif.Summary)
 		}
 		return notif.Result, nil
 	case <-ctx.Done():
