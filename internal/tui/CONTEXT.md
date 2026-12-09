@@ -2,13 +2,13 @@
 package: tui
 import_path: internal/tui
 layer: tui
-generated_at: 2026-11-25T17:04:06Z
+generated_at: 2026-12-09T08:42:54Z
 source_files: [agentcolors.go, autorun.go, bashmode.go, btw.go, clipboard_paste.go, cmds.go, codeblock.go, completion.go, coordinator.go, init.go, input.go, keys.go, memory_events.go, memstat.go, memstat_darwin.go, memstat_linux.go, memstat_other.go, memstat_windows.go, messagelist.go, messages.go, model.go, modelchooser.go, modelpicker.go, paste.go, paste_input.go, permissions.go, provider_dialog.go, providerwizard.go, providerwizard_view.go, rendercache.go, resumepicker.go, scrollview.go, selection.go, setup_dialog.go, setupwizard.go, setupwizard_view.go, spinner.go, statusbar.go, styles.go, textwidth.go, theme.go, tier_dialog.go, tierpicker.go, toolview.go, turntiming.go, update.go, view.go, welcome.go]
 ---
 
 # internal/tui
 
-> Layer: **TUI** · Files: 48 · Interfaces: 0 · Structs: 39 · Functions: 6
+> Layer: **TUI** · Files: 48 · Interfaces: 0 · Structs: 40 · Functions: 6
 
 ## Structs
 
@@ -16,7 +16,7 @@ source_files: [agentcolors.go, autorun.go, bashmode.go, btw.go, clipboard_paste.
 - **AgentProgressMsg** — 3 fields: TaskID, Activity, Detail
 - **AgentStatusMsg** — 5 fields: TaskID, Status, Description, Result, Summary
 - **AgentTaskState** — 12 fields: ID, Name, AgentType, Description, Status, StartTime, ElapsedMs, OutputTokens, ...
-- **AppModel** — 105 fields
+- **AppModel** — 106 fields
 - **CommandResultMsg** — 2 fields: Text, IsError
 - **CompactDoneMsg** — 1 fields: Summary
 - **CoordinatorPanel** — 3 fields: Tasks, SelectedIndex, TaskOrder
@@ -39,6 +39,7 @@ source_files: [agentcolors.go, autorun.go, bashmode.go, btw.go, clipboard_paste.
 - **StreamErrorMsg** — 1 fields: Err
 - **StreamThinkingMsg** — 1 fields: Delta
 - **StreamTokenMsg** — 1 fields: Delta
+- **StreamToolProgressMsg** — 2 fields: ToolUseID, Progress
 - **StreamToolResultMsg** — 3 fields: ToolUseID, Content, IsError
 - **StreamToolUseCompleteMsg** — 2 fields: ToolUseID, ToolInput
 - **StreamToolUseInputDeltaMsg** — 3 fields: ToolUseID, ToolName, InputDelta
@@ -88,7 +89,7 @@ source_files: [agentcolors.go, autorun.go, bashmode.go, btw.go, clipboard_paste.
 
 ## Dependencies
 
-**Imports:** `internal/agenttype`, `internal/api`, `internal/clipboard`, `internal/commands`, `internal/compact`, `internal/coordinator`, `internal/engine`, `internal/memdir`, `internal/modeltier`, `internal/msgqueue`, `internal/permissions`, `internal/soul`, `internal/state`, `internal/textutil`, `internal/tools`, `internal/tools/shell`, `internal/transcript`, `internal/turnlog`, `pkg/types`
+**Imports:** `internal/agenttype`, `internal/api`, `internal/clipboard`, `internal/commands`, `internal/compact`, `internal/coordinator`, `internal/engine`, `internal/memdir`, `internal/modeltier`, `internal/msgqueue`, `internal/permissions`, `internal/soul`, `internal/state`, `internal/textutil`, `internal/tools`, `internal/tools/shell`, `internal/transcript`, `internal/turnlog`, `internal/version`, `pkg/types`
 
 **Imported by:** `internal/bootstrap`
 

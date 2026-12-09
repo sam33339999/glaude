@@ -216,6 +216,10 @@ func dispatchEngineMsg(msg engine.Msg) tea.Msg {
 			ToolUseID: msg.ToolUseID,
 			ToolInput: msg.ToolInput,
 		}
+	case engine.MsgTypeProgress:
+		if p, ok := msg.ProgressData.(tools.ToolProgress); ok {
+			return StreamToolProgressMsg{ToolUseID: msg.ToolUseID, Progress: p}
+		}
 	case engine.MsgTypeToolResult:
 		if msg.ToolResult != nil {
 			return StreamToolResultMsg{

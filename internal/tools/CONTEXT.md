@@ -2,13 +2,13 @@
 package: tools
 import_path: internal/tools
 layer: tools
-generated_at: 2026-11-25T17:04:06Z
+generated_at: 2026-12-09T08:42:54Z
 source_files: [base.go, registry.go, tool.go]
 ---
 
 # internal/tools
 
-> Layer: **Tools** · Files: 3 · Interfaces: 7 · Structs: 12 · Functions: 3
+> Layer: **Tools** · Files: 3 · Interfaces: 7 · Structs: 13 · Functions: 3
 
 ## Interfaces
 
@@ -113,6 +113,7 @@ type Tool interface {
 - **Result** — 4 fields: Content, HookStopReason, IsError, ContextModifier
 - **SearchOrReadResult** — 3 fields: IsSearch, IsRead, Path
 - **SnapshotSlot** — 2 fields
+- **ToolProgress** — 2 fields: Elapsed, Detail
 - **UseContext** — 16 fields: Ctx, AbortCh, PermCtx, Coordinator, AgentID, QuerySource, ExecFilter, NonInteractivePermissions, ...
 - **ValidationResult** — 2 fields: OK, Reason
 
@@ -145,23 +146,24 @@ type Tool interface {
 - `stubTool` in `test/integration/engine_e2e_test.go`
 
 **Exported type references (files that use types from this package):**
-- `AgentCoordinator` → `internal/bootstrap/wire.go`, `internal/coordinator/adapter.go`, `internal/tools/agent/agent_test.go` (test), `internal/tools/tasks/tasks_test.go` (test), `internal/tui/init.go` + 1 more
+- `AgentCoordinator` → `internal/bootstrap/bashjobs.go`, `internal/bootstrap/bashjobs_test.go` (test), `internal/bootstrap/wire.go`, `internal/coordinator/adapter.go`, `internal/tools/agent/agent_test.go` (test) + 3 more
 - `AgentSpawnRequest` → `internal/bootstrap/acp.go`, `internal/coordinator/adapter.go`, `internal/coordinator/adapter_test.go` (test), `internal/tools/agent/agent.go`, `internal/tools/agent/agent_test.go` (test) + 3 more
-- `BaseTool` → `internal/bootstrap/wire_fork_test.go` (test), `internal/codemode/catalog_test.go` (test), `internal/engine/engine_test.go` (test), `internal/mcp/adapter.go`, `internal/tools/agent/agent.go` + 20 more
-- `InputSchema` → `internal/bootstrap/wire_fork_test.go` (test), `internal/codemode/catalog_test.go` (test), `internal/engine/orchestration_test.go` (test), `internal/mcp/adapter.go`, `internal/permissions/checker_test.go` (test) + 21 more
+- `BaseTool` → `internal/bootstrap/wire_fork_test.go` (test), `internal/codemode/catalog_test.go` (test), `internal/engine/engine_test.go` (test), `internal/mcp/adapter.go`, `internal/tools/agent/agent.go` + 21 more
+- `InputSchema` → `internal/bootstrap/wire_fork_test.go` (test), `internal/codemode/catalog_test.go` (test), `internal/engine/orchestration_test.go` (test), `internal/mcp/adapter.go`, `internal/permissions/checker_test.go` (test) + 22 more
 - `MCPInfo` → `internal/mcp/adapter.go`
 - `MCPToolInfo` → `internal/mcp/adapter.go`, `internal/tools/mcp/mcp_test.go` (test)
 - `MemoryEvent` → `internal/memdir/fork.go`, `internal/memdir/fork_test.go` (test), `internal/tools/memory/events_test.go` (test), `internal/tools/memory/memory.go`, `internal/tui/memory_events.go` + 2 more
 - `MemoryEventSink` → `internal/memdir/fork.go`, `internal/tui/memory_events.go`, `internal/tui/model.go`
-- `OnProgressFn` → `internal/bootstrap/wire_fork_test.go` (test), `internal/codemode/catalog_test.go` (test), `internal/engine/btw_test.go` (test), `internal/engine/forked_agent_test.go` (test), `internal/engine/orchestration_test.go` (test) + 24 more
+- `OnProgressFn` → `internal/bootstrap/wire_fork_test.go` (test), `internal/codemode/catalog_test.go` (test), `internal/engine/btw_test.go` (test), `internal/engine/forked_agent_test.go` (test), `internal/engine/orchestration_test.go` (test) + 25 more
 - `PathTool` → `internal/permissions/checker.go`, `internal/permissions/persist.go`, `internal/tools/fileops/fileedit.go`, `internal/tools/fileops/fileread.go`, `internal/tools/fileops/filewrite.go` + 1 more
-- `PermissionContext` → `internal/bootstrap/wire_fork_test.go` (test), `internal/codemode/catalog_test.go` (test), `internal/engine/compaction.go`, `internal/engine/orchestration_test.go` (test), `internal/mcp/adapter.go` + 22 more
+- `PermissionContext` → `internal/bootstrap/wire_fork_test.go` (test), `internal/codemode/catalog_test.go` (test), `internal/engine/compaction.go`, `internal/engine/orchestration_test.go` (test), `internal/mcp/adapter.go` + 23 more
 - `PermissionResult` → `internal/engine/btw_test.go` (test), `internal/engine/orchestration.go`, `internal/engine/orchestration_test.go` (test), `internal/engine/tool_hooks_test.go` (test), `internal/mcp/adapter.go` + 16 more
 - `Registry` → `internal/bootstrap/mcp.go`, `internal/bootstrap/mcp_connect.go`, `internal/bootstrap/tools.go`, `internal/bootstrap/wire.go`, `internal/codemode/catalog.go` + 8 more
-- `Result` → `internal/bootstrap/wire_fork_test.go` (test), `internal/codemode/catalog_test.go` (test), `internal/engine/btw_test.go` (test), `internal/engine/forked_agent_test.go` (test), `internal/engine/orchestration_test.go` (test) + 26 more
+- `Result` → `internal/bootstrap/wire_fork_test.go` (test), `internal/codemode/catalog_test.go` (test), `internal/engine/btw_test.go` (test), `internal/engine/forked_agent_test.go` (test), `internal/engine/orchestration_test.go` (test) + 28 more
 - `SnapshotSlot` → `internal/engine/btw_test.go` (test), `internal/tui/btw_test.go` (test), `internal/tui/cmds.go`, `internal/tui/model.go`
-- `Tool` → `internal/bootstrap/wire_fork_test.go` (test), `internal/engine/btw_test.go` (test), `internal/engine/engine.go`, `internal/engine/forked_agent.go`, `internal/engine/orchestration_test.go` (test) + 45 more
-- `UseContext` → `internal/bootstrap/acp.go`, `internal/bootstrap/acp_integration_test.go` (test), `internal/bootstrap/mcp.go`, `internal/bootstrap/mcp_connect_test.go` (test), `internal/bootstrap/run.go` + 73 more
+- `Tool` → `internal/bootstrap/bashjobs_test.go` (test), `internal/bootstrap/wire.go`, `internal/bootstrap/wire_fork_test.go` (test), `internal/engine/btw_test.go` (test), `internal/engine/engine.go` + 52 more
+- `ToolProgress` → `internal/bootstrap/bashjobs_test.go` (test), `internal/bootstrap/wire.go`, `internal/tools/shell/bash.go`, `internal/tools/shell/jobs_test.go` (test), `internal/tui/cmds.go` + 2 more
+- `UseContext` → `internal/bootstrap/acp.go`, `internal/bootstrap/acp_integration_test.go` (test), `internal/bootstrap/headless_permission_test.go` (test), `internal/bootstrap/mcp.go`, `internal/bootstrap/mcp_connect_test.go` (test) + 78 more
 - `ValidationResult` → `internal/engine/orchestration_test.go` (test), `internal/mcp/adapter.go`, `internal/permissions/checker_test.go` (test), `internal/tools/fileops/fileread.go`, `internal/tools/fileops/glob.go` + 5 more
 
 ## Dependencies

@@ -3,7 +3,12 @@ package tui
 import (
 	"strings"
 	"time"
+
+	"github.com/tunsuy/glaude/internal/textutil"
 )
+
+// spinnerProgressWidth caps the tool progress shown after the spinner line.
+const spinnerProgressWidth = 60
 
 // SpinnerMode controls how the spinner verb is displayed.
 type SpinnerMode int
@@ -50,6 +55,7 @@ func (s SpinnerModel) Reset() SpinnerModel {
 type spinnerStatus struct {
 	tool         string // running tool name ("" = model is generating)
 	outputTokens int    // output tokens so far this query (real or estimated)
+	progress     string // running tool's latest progress line ("" = none)
 }
 
 // verbFor returns the spinner verb for the current activity.
@@ -98,8 +104,12 @@ func (s SpinnerModel) ViewStatus(theme Theme, st spinnerStatus) string {
 		details = append(details, "↓ "+compactCount(st.outputTokens)+" tokens")
 	}
 	details = append(details, "esc to interrupt")
-	return accentStyle(theme).Render(frame) + " " + accentStyle(theme).Render(verb+"…") + " " +
+	line := accentStyle(theme).Render(frame) + " " + accentStyle(theme).Render(verb+"…") + " " +
 		mutedStyle(theme).Render("("+strings.Join(details, " · ")+")")
+	if st.tool != "" && st.progress != "" {
+		line += mutedStyle(theme).Render(" ⎿ " + textutil.TruncateWidth(st.progress, spinnerProgressWidth))
+	}
+	return line
 }
 
 // formatDuration returns a human-readable elapsed time string.

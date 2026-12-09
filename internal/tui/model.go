@@ -254,6 +254,9 @@ type AppModel struct {
 	// activeTool is the tool currently running ("" when none); drives the
 	// spinner verb.
 	activeTool string
+	// toolProgress is the latest progress line of the running tool (e.g.
+	// "1m12s · PASS src/foo.test.ts"); cleared whenever activeTool is.
+	toolProgress string
 	// streamedChars counts characters streamed this query, for the live
 	// "↓ N tokens" estimate before the API reports real usage.
 	streamedChars int
