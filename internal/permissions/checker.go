@@ -1,5 +1,5 @@
 // Package permissions implements the tool-use permission decision pipeline.
-// The pipeline evaluates a layered chain of rules (bypass → deny → validate →
+// The pipeline evaluates a layered chain of rules (deny → bypass → validate →
 // allow → ask → tool-specific → mode default) and produces a three-level
 // decision: Allow, Deny, or Ask. PreToolUse hooks run before this pipeline,
 // in the engine (see internal/hooks); their decisions reach the checker as
@@ -181,17 +181,18 @@ func (c *checker) canUseTool(
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	// 1. bypassPermissions mode → unconditional allow.
-	if c.currentMode() == types.PermissionModeBypassPermissions {
-		return tools.PermissionResult{Behavior: tools.PermissionAllow}, nil
-	}
-
-	// 2. alwaysDenyRules → deny.
+	// 1. alwaysDenyRules → deny. Checked before bypass mode: a deny rule is an
+	// explicit "never", and bypass only skips the asking.
 	if matched, reason := matchRules(c.permCtx.AlwaysDenyRules, toolName, input, c.resolveMatcherFn(toolName, input)); matched {
 		return tools.PermissionResult{
 			Behavior: tools.PermissionDeny,
 			Reason:   fmt.Sprintf("tool %q is in the always-deny list: %s", toolName, reason),
 		}, nil
+	}
+
+	// 2. bypassPermissions mode → allow everything not denied above.
+	if c.currentMode() == types.PermissionModeBypassPermissions {
+		return tools.PermissionResult{Behavior: tools.PermissionAllow}, nil
 	}
 
 	// 3. ValidateInput (via tool).
@@ -280,6 +281,10 @@ func (c *checker) canUseTool(
 	return defaultAsk, nil
 }
 
+// noUserReason tells the model why an ask became a deny in a run without a
+// permission dialog (-p), and what would let the call through.
+const noUserReason = "this tool needs approval, but no user is available to ask in a non-interactive run; allow it with --allowed-tools, a permissions.allow rule in settings, or --permission-mode"
+
 // RequestPermission implements the full interactive permission flow.
 func (c *checker) RequestPermission(
 	ctx context.Context,
@@ -336,7 +341,11 @@ func (c *checker) RequestPermission(
 				ToolUseID: req.ToolUseID,
 				Reason:    "no interactive channel; ask downgraded to deny",
 			})
-			return tools.PermissionResult{Behavior: tools.PermissionDeny, Reason: result.Reason}, nil
+			reason := noUserReason
+			if result.Reason != "" {
+				reason = result.Reason + "; " + noUserReason
+			}
+			return tools.PermissionResult{Behavior: tools.PermissionDeny, Reason: reason}, nil
 		}
 
 		return c.askUser(ctx, req, result.Reason, true)

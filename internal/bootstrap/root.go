@@ -165,6 +165,20 @@ current directory.  Use -p / --print for non-interactive single-shot mode.
 	return cmd
 }
 
+// containerOptionsFromFlags copies the flags a container is built from.
+func containerOptionsFromFlags(f *rootFlags) ContainerOptions {
+	return ContainerOptions{
+		ModelOverride: f.model,
+		Verbose:       f.verbose,
+		Debug:         f.debug,
+		DebugFile:     f.debugFile,
+
+		AppendSystemPrompt: f.appendSystemPrompt,
+		AllowedTools:       f.allowedTools,
+		DisallowedTools:    f.disallowedTools,
+	}
+}
+
 // runInteractiveOrHeadless dispatches to the correct run path based on flags.
 func runInteractiveOrHeadless(cmd *cobra.Command, f *rootFlags, args []string) error {
 	// Build the application container (config → auth → engine → TUI).
@@ -178,16 +192,9 @@ func runInteractiveOrHeadless(cmd *cobra.Command, f *rootFlags, args []string) e
 		return fmt.Errorf("get home directory: %w", err)
 	}
 
-	opts := ContainerOptions{
-		HomeDir:       homeDir,
-		WorkingDir:    cwd,
-		ModelOverride: f.model,
-		Verbose:       f.verbose,
-		Debug:         f.debug,
-		DebugFile:     f.debugFile,
-
-		AppendSystemPrompt: f.appendSystemPrompt,
-	}
+	opts := containerOptionsFromFlags(f)
+	opts.HomeDir = homeDir
+	opts.WorkingDir = cwd
 	for _, arg := range f.mcpConfig {
 		entries, err := config.ParseMCPConfigArg(arg)
 		if err != nil {

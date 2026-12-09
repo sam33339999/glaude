@@ -119,6 +119,50 @@ func TestAdapterWaitForAgent_Failed(t *testing.T) {
 	}
 }
 
+// A failed agent's error must reach the caller once, with its cause. The
+// production wiring sets a summary generator that only looks at the result
+// text, which is empty on failure.
+func TestAdapterWaitForAgent_FailedCarriesCauseOnce(t *testing.T) {
+	t.Parallel()
+	started := make(chan struct{})
+	c := New(Config{
+		CoordinatorMode:  true,
+		SummaryGenerator: DefaultSummaryGenerator,
+		RunAgent: func(_ context.Context, _ AgentID, _ SpawnRequest, _ <-chan string) (string, error) {
+			<-started
+			return "", errors.New("dial tcp: i/o timeout")
+		},
+	})
+	adapter := NewAgentCoordinator(c)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	id, err := adapter.SpawnAgent(ctx, tools.AgentSpawnRequest{Prompt: "fail task"})
+	if err != nil {
+		t.Fatalf("SpawnAgent error: %v", err)
+	}
+	notifCh, err := c.Subscribe(AgentID(id))
+	if err != nil {
+		t.Fatalf("Subscribe error: %v", err)
+	}
+	errCh := make(chan error, 1)
+	go func() {
+		_, werr := adapter.WaitForAgent(ctx, id)
+		errCh <- werr
+	}()
+	time.Sleep(20 * time.Millisecond) // let WaitForAgent subscribe before the agent ends
+	close(started)
+
+	werr := <-errCh
+	if werr == nil || werr.Error() != "dial tcp: i/o timeout" {
+		t.Errorf("WaitForAgent error = %v, want the agent's own error, unwrapped", werr)
+	}
+	notif := <-notifCh
+	if want := "agent " + id + " failed: dial tcp: i/o timeout"; notif.Summary != want {
+		t.Errorf("notification summary = %q, want %q", notif.Summary, want)
+	}
+}
+
 // TestAdapterWaitForAgent_ContextCancelled tests WaitForAgent with cancelled context.
 func TestAdapterWaitForAgent_ContextCancelled(t *testing.T) {
 	t.Parallel()
