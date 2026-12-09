@@ -2,17 +2,17 @@
 package: bootstrap
 import_path: internal/bootstrap
 layer: cli
-generated_at: 2026-11-25T17:04:06Z
-source_files: [acp.go, agents_cmd.go, auth.go, bootstrap.go, install_cmd.go, mcp.go, mcp_connect.go, mcp_health.go, mcp_help.go, mcp_list.go, mcp_parse.go, mcp_render.go, mcp_run.go, misc.go, modelswitch.go, plugin.go, plugin_help.go, plugin_install.go, plugin_marketplace.go, plugin_render.go, plugin_run.go, plugin_validate.go, provider.go, root.go, run.go, session.go, setup.go, tiers.go, tools.go, update_cmd.go, wire.go]
+generated_at: 2026-12-09T06:00:04Z
+source_files: [acp.go, agents_cmd.go, auth.go, bootstrap.go, install_cmd.go, mcp.go, mcp_connect.go, mcp_health.go, mcp_help.go, mcp_list.go, mcp_parse.go, mcp_render.go, mcp_run.go, misc.go, modelswitch.go, plugin.go, plugin_help.go, plugin_install.go, plugin_marketplace.go, plugin_render.go, plugin_run.go, plugin_validate.go, provider.go, root.go, run.go, session.go, setup.go, sidechain.go, tiers.go, tools.go, update_cmd.go, view_cmd.go, wire.go]
 ---
 
 # internal/bootstrap
 
-> Layer: **CLI** · Files: 31 · Interfaces: 0 · Structs: 2 · Functions: 8
+> Layer: **CLI** · Files: 33 · Interfaces: 0 · Structs: 2 · Functions: 8
 
 ## Structs
 
-- **AppContainer** — 22 fields: QueryEngine, AppStateStore, ToolRegistry, MCPPool, Settings, PermAskCh, PermRespCh, QuestionAskCh, ...
+- **AppContainer** — 23 fields: QueryEngine, AppStateStore, ToolRegistry, MCPPool, Settings, PermAskCh, PermRespCh, QuestionAskCh, ...
 - **ContainerOptions** — 10 fields: HomeDir, WorkingDir, ModelOverride, Verbose, Debug, DebugFile, Headless, ProviderClientFactory, ...
 
 ## Functions
@@ -28,7 +28,7 @@ source_files: [acp.go, agents_cmd.go, auth.go, bootstrap.go, install_cmd.go, mcp
 
 ## Dependencies
 
-**Imports:** `internal/acpclient`, `internal/agentctx`, `internal/agenttype`, `internal/api`, `internal/codemode`, `internal/commands`, `internal/compact`, `internal/config`, `internal/coordinator`, `internal/engine`, `internal/hooks`, `internal/mcp`, `internal/memdir`, `internal/modeltier`, `internal/msgqueue`, `internal/oauth`, `internal/permissions`, `internal/session`, `internal/soul`, `internal/state`, `internal/textutil`, `internal/tools`, `internal/tools/agent`, `internal/tools/codemode`, `internal/tools/fileops`, `internal/tools/interact`, `internal/tools/mcp`, `internal/tools/memory`, `internal/tools/misc`, `internal/tools/shell`, `internal/tools/tasks`, `internal/tools/web`, `internal/transcript`, `internal/tui`, `internal/turnlog`, `pkg/types`, `pkg/utils/fs`
+**Imports:** `internal/acpclient`, `internal/agentctx`, `internal/agenttype`, `internal/api`, `internal/codemode`, `internal/commands`, `internal/compact`, `internal/config`, `internal/coordinator`, `internal/engine`, `internal/hooks`, `internal/mcp`, `internal/memdir`, `internal/modeltier`, `internal/msgqueue`, `internal/oauth`, `internal/permissions`, `internal/session`, `internal/sessionview`, `internal/soul`, `internal/state`, `internal/textutil`, `internal/tools`, `internal/tools/agent`, `internal/tools/codemode`, `internal/tools/fileops`, `internal/tools/interact`, `internal/tools/mcp`, `internal/tools/memory`, `internal/tools/misc`, `internal/tools/shell`, `internal/tools/tasks`, `internal/tools/web`, `internal/transcript`, `internal/tui`, `internal/turnlog`, `internal/version`, `pkg/types`, `pkg/utils/fs`
 
 **Imported by:** `cmd/glaude`
 
@@ -120,3 +120,4 @@ source_files: [acp.go, agents_cmd.go, auth.go, bootstrap.go, install_cmd.go, mcp
 - **2026-11-22 ACP `agy` 內建與派工模型轉發**：`withACPDispatch` 改呼叫 `mgr.PromptWithModel(..., req.Model, ...)`，使 `Agent` 工具的 `model` 參數與 `/<agent> -m <model>` 都能切換外部 ACP session 的模型。
 - **2026-12-08 派工過程記錄 sidechain（feat/agent-sidechain-log）**：`sidechainLog`（`sidechain.go`）替每次派工開 `transcript.Sidechain`，路徑取 `SpawnRequest.TranscriptPath`；沒有時（`/<agent>` 指令、headless 的 UseContext 不帶路徑）退回 `AppContainer.AttachTranscript` 掛上的 recorder（root.go 在 `openTranscript` 後呼叫；持 recorder 而非路徑，`/resume` 中途換 session 會跟著走）。`withACPDispatch`：每輪記 user → `acpTurnLog` 把事件流轉成條目（text/thought 先緩衝，遇 tool/plan/notice/回合結束才寫成一筆 assistant，避免一個 chunk 一行；tool update 只記狀態改變）→ result/error。`buildRunAgentFn`：首次執行記 `req.Prompt`（fork 不倒出繼承的父歷史），`collectSubAgentRun` 的 `record` 逐則記 assistant/user 訊息（inbox 續接由 engine drain 時發 `MsgTypeUserMessage`，故 resume 不重記 prompt），結尾記 result（`max_turns`／`end_turn`）或 error。寫入失敗只進 debug log。review 後補修：被停止的子 agent engine 不回錯誤，改看 `ctx.Err()` 記 `cancelled`；`buildSubAgentQuery`／`eng.Query` 失敗補 error 條目；`acpTurnLog.finish` 之後的晚到事件丟棄（取消時 SDK 不等通知 handler，否則會寫在 error 之後）；`sidechainLog.logs` 讓同一 agentID 固定寫第一次的檔案。守護測試 `sidechain_test.go`。
 - **2026-12-09 記憶 fork 也寫 sidechain（fix/memory-extract-false-refusal）**：`sidechainLog.forkRun` 接 `memdir.ForkRun`（經 `ExtractMemoriesConfig.OnRun`／`AutoDreamConfig.OnRun`），寫到 `<session>/agents/<querySource>.jsonl`：prompt、fork 的全部訊息（tool_use 輸入與 tool_result 原樣）、result/error。不走 per-agent 快取（每次依當下 session 決定路徑）。`sidechains` 因此提前到 stop hook 註冊前建立。`/dream`（`RunManualDream`）沒有 cfg，未接。
+- **2026-12-09 `glaude view`（`view_cmd.go`）**：本機唯讀檢視網頁的指令；只做旗標、聽埠（`listenLocal` 固定綁 `127.0.0.1`）、開瀏覽器、等 Ctrl+C，內容全在 `internal/sessionview`。`runView` 把 listener 與開瀏覽器函式當參數，測試不需真的開瀏覽器；開瀏覽器失敗不算錯（網址已印出）。

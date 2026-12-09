@@ -95,6 +95,7 @@ glaude 可以扮演 [Agent Client Protocol](https://agentclientprotocol.com) 的
 - 外部 agent 只記得到它經 ACP 送出來的內容：工具呼叫只有標題與狀態，沒有完整輸入輸出；ACP 不回報 token 用量，所以沒有用量欄位。
 - 背景的記憶 fork（記憶萃取 `extract_memories`、`auto_dream`）也會記，檔名是來源名稱（`agents/extract_memories.jsonl`），同一個 session 的每次執行接在同一個檔案後面，各以 `result`／`error` 結尾。內容含送出的 prompt 與每個工具呼叫的完整輸入和結果，所以像「title is required」這種被擋下的呼叫，可以直接看到模型實際送了什麼。手動 `/dream` 目前不記。
 - 主對話記錄檔格式不變，`/resume` 不讀這些檔案。寫入失敗不影響派工，只在 `--debug` 印出。
+- 要看這些記錄，用 `glaude view`：在瀏覽器裡把主對話和每次派工的過程對起來看，見 [session-view.md](session-view.md)。
 
 ## 端到端測試（會消耗真實 token）
 
