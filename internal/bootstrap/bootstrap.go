@@ -111,6 +111,7 @@ func buildRootCmd(headless bool) *cobra.Command {
 			newUpdateCmd(),
 			newAgentsCmd(),
 			newInstallCmd(),
+			newViewCmd(),
 		)
 	}
 
