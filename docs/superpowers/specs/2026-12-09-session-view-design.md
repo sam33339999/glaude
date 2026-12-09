@@ -178,7 +178,7 @@ internal/bootstrap/view_cmd.go   cobra 指令：解析旗標、聽埠、開瀏�
 ### 安全
 
 - 只聽 `127.0.0.1`。
-- 檢查 `Host` 標頭必須是 `127.0.0.1:<port>` 或 `localhost:<port>`，否則回 403（擋 DNS rebinding）。
+- 檢查 `Host` 標頭的主機名必須是 `127.0.0.1` 或 `localhost`（不比對埠），否則回 403（擋 DNS rebinding）。
 - 不送任何 CORS 允許標頭；只接受 GET／HEAD。
 - `{id}` 與 agentId 用與 `validSessionID`／`SidechainPath` 相同的規則驗證（不可含路徑分隔符或 `..`），
   解析出的路徑必須落在該專案的 session 目錄內。
