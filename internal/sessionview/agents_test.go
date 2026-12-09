@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -327,7 +328,8 @@ func TestLoadSessionReadOnly(t *testing.T) {
 				info, _ := d.Info()
 				m[p] = info.ModTime().String() + "|" + info.Mode().String()
 				if !d.IsDir() {
-					m[p] += "|" + strconv.FormatInt(info.Size(), 10)
+					body, _ := os.ReadFile(p)
+					m[p] += "|" + strconv.FormatInt(info.Size(), 10) + "|" + string(body)
 				}
 			}
 			return nil
@@ -344,5 +346,75 @@ func TestLoadSessionReadOnly(t *testing.T) {
 	}
 	if after := snap(); !reflect.DeepEqual(before, after) {
 		t.Errorf("files changed:\nbefore %v\nafter  %v", before, after)
+	}
+}
+
+// The agent a finished Agent call spawned is the one its result names in
+// agent_id, even when the response text talks about another agent first.
+func TestLinkAgentIDFieldBeatsMentionInResponse(t *testing.T) {
+	cwd := t.TempDir()
+	lines := agentCall(t, "t1", "Agent", `{"prompt":"p"}`, `{"response":"done","agent_id":"aworker-1111"}`, false)
+	lines = append(lines, agentCall(t, "t2", "Agent", `{"prompt":"p"}`, `{"response":"I checked what aworker-1111 did","agent_id":"aworker-2222"}`, false)...)
+	writeSession(t, cwd, "s", lines...)
+	writeAgent(t, cwd, "s", "aworker-1111", scLine("notice", `"text":"a"`))
+	writeAgent(t, cwd, "s", "aworker-2222", scLine("notice", `"text":"b"`))
+	s := load(t, cwd, "s")
+	c := calls(s)
+	if c[1].AgentID != "aworker-2222" || c[1].AgentRole != "spawn" {
+		t.Errorf("second call = %+v, want spawn of aworker-2222", c[1])
+	}
+	if len(s.Unlinked) != 0 {
+		t.Errorf("unlinked = %v", s.Unlinked)
+	}
+}
+
+// A fork's log is named after its source ("extract_memories"), an ordinary
+// word that any tool's input or output can contain. Only delegation tools
+// link by mention.
+func TestLinkIgnoresMentionsInOrdinaryTools(t *testing.T) {
+	cwd := t.TempDir()
+	lines := agentCall(t, "t1", "Grep", `{"pattern":"extract_memories"}`, "internal/memdir/extract.go: extract_memories", false)
+	lines = append(lines, agentCall(t, "t2", "Bash", `{"command":"cat agents/aworker-1.jsonl"}`, "aworker-1", false)...)
+	writeSession(t, cwd, "s", lines...)
+	writeAgent(t, cwd, "s", "extract_memories", scLine("result", `"stopReason":"end_turn"`))
+	writeAgent(t, cwd, "s", "aworker-1", scLine("notice", `"text":"a"`))
+	s := load(t, cwd, "s")
+	for _, c := range calls(s) {
+		if c.AgentID != "" {
+			t.Errorf("%s call linked to %q", c.Name, c.AgentID)
+		}
+	}
+	if !reflect.DeepEqual(s.Unlinked, []string{"aworker-1", "extract_memories"}) {
+		t.Errorf("unlinked = %v", s.Unlinked)
+	}
+}
+
+// An external agent's reasoning before a tool call is logged with no message.
+func TestAgentLogThinkingOnlyEntry(t *testing.T) {
+	cwd := t.TempDir()
+	a := loadAgentLog(writeAgent(t, cwd, "s", "ext", scLine("assistant", `"thinking":"先想"`), scLine("tool", `"toolCallId":"c1","title":"Read","status":"completed"`)), "ext")
+	if len(a.Entries) != 2 || a.Entries[0].Kind != "message" {
+		t.Fatalf("entries = %+v", a.Entries)
+	}
+	if bs := a.Entries[0].Item.Blocks; len(bs) != 1 || bs[0].Kind != "thinking" || bs[0].Text != "先想" || a.Entries[0].Item.Kind != "assistant" {
+		t.Errorf("item = %+v", a.Entries[0].Item)
+	}
+}
+
+// The thinking shown before an external agent's message must not shift the
+// positions its image references are looked up by.
+func TestAgentLogImageRefWithExternalThinking(t *testing.T) {
+	cwd := t.TempDir()
+	png := []byte{0x89, 'P', 'N', 'G'}
+	img := `{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + base64.StdEncoding.EncodeToString(png) + `"}}`
+	p := writeAgent(t, cwd, "s", "ext", scLine("assistant", `"thinking":"想","message":{"role":"assistant","content":[`+img+`]}`))
+	writeSession(t, cwd, "s", userLine(t, "x"))
+	bs := loadAgentLog(p, "ext").Entries[0].Item.Blocks
+	if len(bs) != 2 || bs[0].Kind != "thinking" || bs[1].Image == nil {
+		t.Fatalf("blocks = %+v", bs)
+	}
+	got, _, err := imageBytes(cwd, "s", "ext", bs[1].Image.Line, bs[1].Image.Path)
+	if err != nil || string(got) != string(png) {
+		t.Errorf("imageBytes(%+v) = %v, %v", *bs[1].Image, got, err)
 	}
 }

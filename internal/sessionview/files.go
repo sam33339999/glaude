@@ -33,7 +33,15 @@ func sessionDir(cwd string) (string, error) {
 // validID reports whether id is safe to join into a path as one file name
 // (session ids and agent ids both come from request URLs).
 func validID(id string) bool {
-	return id != "" && !strings.ContainsAny(id, `/\`) && !strings.Contains(id, "..")
+	if id == "" || id == "." || strings.ContainsAny(id, `/\`) || strings.Contains(id, "..") {
+		return false
+	}
+	for _, r := range id {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 // rawLine is one JSON-object line of a JSONL file; N is its 0-based line

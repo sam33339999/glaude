@@ -119,10 +119,12 @@ glaude view [--port N] [--no-open]
 
 ### 派工
 
-- 連結規則（反查）：先列出 `agents/` 的檔名（即 agentId），再依檔案順序掃主對話的工具呼叫；
-  任一工具（Agent、TaskCreate、其他）的結果文字或輸入裡出現某個 agentId 這個完整字串（前後不是 id 字元），
-  就算提到該 agent。這樣同步的 JSON 結果、背景的 spawned 文字、失敗的純文字、TaskCreate 都用同一條規則。
-  另外記下 Agent 輸入的 `agent_name` → agentId，SendMessage 的 `to` 是名稱時用它對回 id。
+- 連結規則：先列出 `agents/` 的檔名（即 agentId），再依檔案順序掃主對話裡**派工類工具**的呼叫
+  （Agent、SendMessage、GetAgentStatus、TaskCreate、TaskGet、TaskList、TaskOutput、TaskStop、TaskUpdate）。
+  一般工具不連：記憶 fork 的檔名是普通單字（`extract_memories`），`Grep extract_memories` 不是派工。
+  一個呼叫對應的 agent 依序取：結果開頭 JSON 明寫的 id（Agent 的 `agent_id`、TaskCreate 的 `id`）→
+  結果文字裡最早出現的完整 agentId（前後不是 id 字元；涵蓋背景的 spawned 文字、失敗的純文字）→
+  輸入裡的 agentId（SendMessage 以 id 指定）→ 輸入的 `to`／`agent_id` 等於某個 Agent 呼叫給的 `agent_name`。
 - 第一個提到某 agent 的工具呼叫那一列多一個「派工過程」可展開區塊，並在列上直接顯示 sidechain
   最後一筆 `result`／`error` 的結束方式與耗時（`✓ end_turn · 42s`、`✗ error`、`max_turns` 等）；
   sidechain 還沒有結束筆時顯示「進行中／未結束」。
@@ -183,7 +185,9 @@ internal/bootstrap/view_cmd.go   cobra 指令：解析旗標、聽埠、開瀏�
 - `{id}` 與 agentId 用與 `validSessionID`／`SidechainPath` 相同的規則驗證（不可含路徑分隔符或 `..`），
   解析出的路徑必須落在該專案的 session 目錄內。
 - 頁面上所有來自記錄的文字都要跳脫後才放進 DOM；唯一當 HTML 插入的是伺服器用 goldmark 轉出的內容。
-- 回應加 `Content-Security-Policy: default-src 'self'`（圖片允許 `'self'`），`X-Content-Type-Options: nosniff`。
+- 回應加 `Content-Security-Policy: default-src 'self'; img-src 'self'; frame-ancestors 'none'`、`X-Content-Type-Options: nosniff`、
+  `Cross-Origin-Resource-Policy: same-origin`、`Referrer-Policy: no-referrer`、`Cache-Control: no-store`。
+- 500 錯誤不回傳內部錯誤文字（含檔案路徑）。
 
 ## 錯誤處理
 

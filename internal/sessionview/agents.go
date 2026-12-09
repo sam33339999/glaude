@@ -101,15 +101,15 @@ func loadAgentLog(path, agentID string) *AgentLog {
 		}
 		switch e.Type {
 		case transcript.SidechainUser, transcript.SidechainAssistant:
-			if e.Message == nil {
+			// External agents log reasoning beside the message, and with no
+			// message at all when they think before a tool call.
+			m := types.Message{Role: types.Role(e.Type)}
+			if e.Message != nil {
+				m = *e.Message
+			} else if e.Thinking == "" {
 				continue
 			}
-			m := *e.Message
-			if e.Thinking != "" { // external agents report reasoning beside the message
-				th := e.Thinking
-				m.Content = append([]types.ContentBlock{{Type: types.ContentTypeThinking, Thinking: &th}}, m.Content...)
-			}
-			run = append(run, msgLine{N: l.N, Time: e.Timestamp, Msg: m})
+			run = append(run, msgLine{N: l.N, Time: e.Timestamp, Msg: m, Thinking: e.Thinking})
 			continue
 		}
 		flush()
@@ -142,14 +142,22 @@ func loadAgentLog(path, agentID string) *AgentLog {
 	return a
 }
 
+// delegationTools are the tools whose calls are about an agent. Only they
+// are linked: an agent id can be an ordinary word (a memory fork's log is
+// named "extract_memories"), and a Grep for it is not a delegation.
+var delegationTools = map[string]bool{
+	"Agent": true, "SendMessage": true, "GetAgentStatus": true,
+	"TaskCreate": true, "TaskGet": true, "TaskList": true, "TaskOutput": true, "TaskStop": true, "TaskUpdate": true,
+}
+
 // linkAgents connects the main conversation to the session's agent logs.
 //
-// A tool call mentions an agent when the agent's id appears as a whole word
-// in the call's result (looked at first) or its input. That one rule covers
-// a finished Agent call ({"agent_id": …}), a background spawn ("Background
-// agent X spawned"), a failure ("agent X failed: …"), TaskCreate and
-// SendMessage by id. SendMessage by name is resolved through the agent_name
-// the spawning call gave. The first call to mention an agent is its
+// For a call of a delegation tool, the agent is, in order: the id its
+// result states as JSON ("agent_id" of an Agent result, "id" of a
+// TaskCreate result); the first agent id appearing as a whole word in the
+// result ("Background agent X spawned", "agent X failed: …"); the first in
+// its input (SendMessage by id); or the agent whose agent_name the input
+// addresses (SendMessage by name). The first call about an agent is its
 // "spawn" (the page hangs the log there); later ones are "ref".
 //
 // A task notification for a known agent is tied to it too. Agents nothing
@@ -178,13 +186,17 @@ func linkAgents(s *Session) {
 		}
 		for _, b := range it.Blocks {
 			tc := b.Tool
-			if tc == nil {
+			if tc == nil || !delegationTools[tc.Name] {
 				continue
 			}
 			var input map[string]any
 			_ = json.Unmarshal(tc.Input, &input)
 
-			id := firstMention(resultText(tc), ids)
+			result := resultText(tc)
+			id := statedID(result)
+			if _, known := s.Agents[id]; !known {
+				id = firstMention(result, ids)
+			}
 			if id == "" {
 				id = firstMention(string(tc.Input), ids)
 			}
@@ -216,6 +228,23 @@ func linkAgents(s *Session) {
 			s.Unlinked = append(s.Unlinked, id)
 		}
 	}
+}
+
+// statedID reads the agent id a delegation tool's result states: the JSON
+// object the result starts with (TaskCreate follows it with prose) holding
+// "agent_id" or "id". It returns "" when there is none.
+func statedID(result string) string {
+	var out struct {
+		AgentID string `json:"agent_id"`
+		ID      string `json:"id"`
+	}
+	if err := json.NewDecoder(strings.NewReader(result)).Decode(&out); err != nil {
+		return ""
+	}
+	if out.AgentID != "" {
+		return out.AgentID
+	}
+	return out.ID
 }
 
 // resultText joins the text of a tool call's result.

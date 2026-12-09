@@ -66,6 +66,10 @@ type msgLine struct {
 	N    int
 	Time time.Time
 	Msg  types.Message
+	// Thinking is reasoning logged beside the message rather than in it
+	// (external agents). It is shown first but is not one of Msg.Content's
+	// blocks, so image positions still match the file.
+	Thinking string
 }
 
 // readMessages returns the user/assistant messages of a main transcript.

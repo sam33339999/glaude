@@ -148,7 +148,7 @@ func TestReadLinesDoesNotTouchFile(t *testing.T) {
 }
 
 func TestValidID(t *testing.T) {
-	for _, bad := range []string{"", "a/b", `a\b`, "..", "a..b"} {
+	for _, bad := range []string{"", "a/b", `a\b`, "..", "a..b", ".", "a\x00b", "a\nb"} {
 		if validID(bad) {
 			t.Errorf("validID(%q) = true", bad)
 		}

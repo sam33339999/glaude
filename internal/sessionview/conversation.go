@@ -32,6 +32,9 @@ func buildItems(msgs []msgLine) []Item {
 		} else if isInjected(m.Msg) {
 			it.Kind = "system"
 		}
+		if m.Thinking != "" {
+			it.Blocks = append(it.Blocks, Block{Kind: "thinking", Text: m.Thinking})
+		}
 		for i, b := range m.Msg.Content {
 			path := strconv.Itoa(i)
 			switch b.Type {

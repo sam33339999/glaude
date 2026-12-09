@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -138,11 +139,17 @@ func TestSecurityHeaders(t *testing.T) {
 	cwd := t.TempDir()
 	for _, target := range []string{"/", "/api/sessions", "/api/sessions/nope", "/missing"} {
 		h := get(t, cwd, target).Header()
-		if got := h.Get("Content-Security-Policy"); got != "default-src 'self'; img-src 'self'" {
+		if got := h.Get("Content-Security-Policy"); got != "default-src 'self'; img-src 'self'; frame-ancestors 'none'" {
 			t.Errorf("%s CSP = %q", target, got)
 		}
 		if got := h.Get("X-Content-Type-Options"); got != "nosniff" {
 			t.Errorf("%s nosniff = %q", target, got)
+		}
+		if got := h.Get("Cross-Origin-Resource-Policy"); got != "same-origin" {
+			t.Errorf("%s CORP = %q", target, got)
+		}
+		if got := h.Get("Referrer-Policy"); got != "no-referrer" {
+			t.Errorf("%s Referrer-Policy = %q", target, got)
 		}
 		if got := h.Get("Cache-Control"); got != "no-store" {
 			t.Errorf("%s Cache-Control = %q", target, got)
@@ -212,5 +219,37 @@ func TestStaticAssetsServedAndSelfContained(t *testing.T) {
 				t.Errorf("innerHTML used on %d lines, want exactly 1", n)
 			}
 		}
+	}
+}
+
+func TestAPIControlCharsInIDAreBadRequests(t *testing.T) {
+	if rec := get(t, t.TempDir(), "/api/sessions/a%00b"); rec.Code != 400 {
+		t.Errorf("code = %d, want 400", rec.Code)
+	}
+}
+
+// A failure on our side must not hand the file system layout to the page.
+func TestAPIInternalErrorHidesPaths(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads everything")
+	}
+	cwd := t.TempDir()
+	p := writeSession(t, cwd, "locked", userLine(t, "x"))
+	if err := os.Chmod(p, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(p, 0o644) })
+	rec := get(t, cwd, "/api/sessions/locked")
+	if rec.Code != 500 {
+		t.Fatalf("code = %d, want 500", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), cwd) || !strings.Contains(rec.Body.String(), `"error"`) {
+		t.Errorf("body = %s", rec.Body)
+	}
+}
+
+func TestFaviconIsQuiet(t *testing.T) {
+	if rec := get(t, t.TempDir(), "/favicon.ico"); rec.Code != 204 {
+		t.Errorf("code = %d, want 204 (no console error for a missing icon)", rec.Code)
 	}
 }

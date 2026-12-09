@@ -69,6 +69,9 @@ func NewHandler(cwd string) http.Handler {
 		_, _ = w.Write(data)
 	})
 	mux.HandleFunc("GET /{$}", static("index.html"))
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent) // no icon; keep the console quiet
+	})
 	mux.HandleFunc("GET /app.js", static("app.js"))
 	mux.HandleFunc("GET /style.css", static("style.css"))
 	return guard(mux)
@@ -79,8 +82,10 @@ func NewHandler(cwd string) http.Handler {
 func guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self'")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cache-Control", "no-store")
 		if !loopbackHost(r.Host) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden host"})
@@ -124,14 +129,15 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 // writeError maps the package's errors to a status: a bad id is the
-// caller's mistake, a missing session is 404, anything else is ours.
+// caller's mistake, a missing session is 404, anything else is ours. Our
+// own failures are reported without their text, which carries file paths.
 func writeError(w http.ResponseWriter, err error) {
-	status := http.StatusInternalServerError
 	switch {
 	case errors.Is(err, ErrInvalid):
-		status = http.StatusBadRequest
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	case errors.Is(err, ErrNotFound):
-		status = http.StatusNotFound
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+	default:
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not read the session files (permissions?)"})
 	}
-	writeJSON(w, status, map[string]string{"error": err.Error()})
 }
