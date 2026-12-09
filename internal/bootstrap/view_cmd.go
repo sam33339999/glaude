@@ -45,16 +45,21 @@ func newViewCmd() *cobra.Command {
 			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			open := openBrowser
-			if noOpen {
-				open = nil
-			}
-			return runView(ctx, cwd, ln, open, cmd.OutOrStdout())
+			return runView(ctx, cwd, ln, viewOpener(noOpen), cmd.OutOrStdout())
 		},
 	}
 	cmd.Flags().IntVar(&port, "port", 0, "Port to listen on (default: any free port)")
 	cmd.Flags().BoolVar(&noOpen, "no-open", false, "Print the URL without opening a browser")
 	return cmd
+}
+
+// viewOpener returns what opens the page: the default browser, or nothing
+// under --no-open.
+func viewOpener(noOpen bool) func(string) error {
+	if noOpen {
+		return nil
+	}
+	return openBrowser
 }
 
 // listenLocal listens on the loopback interface only; port 0 picks a free

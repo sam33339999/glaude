@@ -108,7 +108,7 @@ func startView(t *testing.T, open func(string) error) (url string, out *syncBuff
 func getOK(t *testing.T, url string) {
 	t.Helper()
 	var lastErr error
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		resp, err := http.Get(url)
 		if err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
@@ -171,5 +171,14 @@ func TestRunViewOpenFailureIsNotFatal(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "no browser") {
 		t.Errorf("output %q does not mention the failure", out.String())
+	}
+}
+
+func TestViewOpenerFollowsNoOpenFlag(t *testing.T) {
+	if viewOpener(true) != nil {
+		t.Error("--no-open must not open a browser")
+	}
+	if viewOpener(false) == nil {
+		t.Error("without --no-open the browser opener is required")
 	}
 }

@@ -114,7 +114,8 @@ function markSelected() {
 
 function selectedID() {
   const m = /^#\/s\/(.+)$/.exec(location.hash);
-  return m ? decodeURIComponent(m[1]) : '';
+  if (!m) return '';
+  try { return decodeURIComponent(m[1]); } catch (e) { return ''; } // a mangled hash selects nothing
 }
 
 // ── conversation ────────────────────────────────────────────────────────────
@@ -236,7 +237,7 @@ function endBadge(log) {
   if (!e) return el('span', 'badge pending', '未結束');
   const dur = fmtDuration(e.durationMs);
   if (e.kind === 'error') return el('span', 'badge bad', '✗ error' + (dur ? ' · ' + dur : ''));
-  const ok = e.stopReason === 'end_turn' || e.stopReason === '';
+  const ok = !e.stopReason || e.stopReason === 'end_turn';
   return el('span', 'badge ' + (ok ? 'ok' : 'warn'), (ok ? '✓ ' : '') + (e.stopReason || 'done') + (dur ? ' · ' + dur : ''));
 }
 
@@ -259,10 +260,7 @@ function renderTool(tc, ctx) {
       agentRows.get(tc.agentId).process = proc;
       into.append(lazy('fold', el('span', null, '回給主對話的結果'), body => {
         renderResult(tc, body, ctx);
-        for (const n of log.notifications) {
-          body.append(el('h4', null, '完成通知 ' + fmtClock(n.time)));
-          body.append(el('pre', 'plain', n.blocks.map(b => b.text || '').join('\n')));
-        }
+        renderNotifications(log, body);
       }));
       return;
     }
@@ -284,6 +282,15 @@ function renderResult(tc, into, ctx) {
   for (const b of blocks) {
     if (b.kind === 'image') { into.append(renderImage(b.image, ctx)); continue; }
     into.append(longText(b.text || '', tc.isError));
+  }
+}
+
+// The task notifications the main conversation received for an agent: how a
+// background agent's result came back.
+function renderNotifications(log, into) {
+  for (const n of log.notifications) {
+    into.append(el('h4', null, '完成通知 ' + fmtClock(n.time)));
+    into.append(el('pre', 'plain', n.blocks.map(b => b.text || '').join('\n')));
   }
 }
 
@@ -388,7 +395,10 @@ function renderUnlinked(log) {
   const head = [el('span', 'tool-name', log.id)];
   if (log.type && log.type !== log.id) head.push(el('span', 'tool-summary', log.type));
   head.push(el('span', 'badge agent', log.rounds + ' 輪'), endBadge(log));
-  const row = lazy('tool spawn', head, into => renderAgentLog(log, into));
+  const row = lazy('tool spawn', head, into => {
+    renderAgentLog(log, into);
+    renderNotifications(log, into);
+  });
   agentRows.set(log.id, { row: row, process: null });
   return row;
 }

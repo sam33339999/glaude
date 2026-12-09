@@ -12,7 +12,15 @@ import (
 // dropped and dangerous link targets (javascript:, data: …) are emptied.
 // html.WithUnsafe must never be enabled — the page inserts this output as
 // HTML, and the source is model output.
-var md = goldmark.New(goldmark.WithExtensions(extension.GFM))
+//
+// Table cells are aligned with the align attribute: goldmark's default is an
+// inline style, which the page's Content-Security-Policy blocks.
+var md = goldmark.New(goldmark.WithExtensions(
+	extension.Linkify,
+	extension.NewTable(extension.WithTableCellAlignMethod(extension.TableCellAlignAttribute)),
+	extension.Strikethrough,
+	extension.TaskList,
+))
 
 // renderMarkdown converts assistant text to HTML. If conversion fails the
 // text comes back escaped in a <pre>, never raw.

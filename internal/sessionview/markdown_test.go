@@ -28,3 +28,15 @@ func TestRenderMarkdownDropsActiveContent(t *testing.T) {
 		}
 	}
 }
+
+// The page's CSP forbids inline style attributes, which is how goldmark
+// aligns table cells by default.
+func TestRenderMarkdownTableAlignWithoutInlineStyle(t *testing.T) {
+	got := renderMarkdown("| a | b |\n|:-:|--:|\n| 1 | 2 |")
+	if strings.Contains(got, "style=") {
+		t.Errorf("inline style in output: %s", got)
+	}
+	if !strings.Contains(got, `align="center"`) || !strings.Contains(got, `align="right"`) {
+		t.Errorf("alignment lost: %s", got)
+	}
+}
