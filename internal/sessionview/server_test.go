@@ -169,3 +169,48 @@ func TestStaticIndex(t *testing.T) {
 		}
 	}
 }
+
+func TestStaticAssetsServedAndSelfContained(t *testing.T) {
+	cwd := t.TempDir()
+	for target, ct := range map[string]string{"/": "text/html", "/app.js": "text/javascript", "/style.css": "text/css"} {
+		rec := get(t, cwd, target)
+		if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), ct) {
+			t.Fatalf("%s: %d %q", target, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		body := rec.Body.String()
+		// The page must work offline and send nothing anywhere.
+		for _, ext := range []string{"http://", "https://", "//cdn", "@import"} {
+			if strings.Contains(body, ext) {
+				t.Errorf("%s references an external resource (%q)", target, ext)
+			}
+		}
+		if target == "/" {
+			// The CSP forbids inline script and style; the page must not rely on them.
+			if !strings.Contains(body, `<script src="/app.js"`) || !strings.Contains(body, `href="/style.css"`) {
+				t.Errorf("index does not load app.js and style.css")
+			}
+			if strings.Contains(body, "<style") || strings.Contains(body, "style=\"") || strings.Contains(body, "onclick") {
+				t.Errorf("index uses inline style or handlers, which the CSP blocks")
+			}
+		}
+		if target == "/app.js" {
+			// Log content reaches the DOM as text. The single exception is the
+			// server-rendered markdown of an assistant text block.
+			n := 0
+			for line := range strings.SplitSeq(body, "\n") {
+				for _, sink := range []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("} {
+					if !strings.Contains(line, sink) {
+						continue
+					}
+					if sink != "innerHTML" || !strings.Contains(line, ".html") {
+						t.Errorf("HTML sink outside the markdown line: %s", strings.TrimSpace(line))
+					}
+					n++
+				}
+			}
+			if n != 1 {
+				t.Errorf("innerHTML used on %d lines, want exactly 1", n)
+			}
+		}
+	}
+}
