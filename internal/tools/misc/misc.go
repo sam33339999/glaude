@@ -519,14 +519,21 @@ func firstLine(s string) string {
 
 // ── SleepTool ─────────────────────────────────────────────────────────────────
 
-// maxSleepMilliseconds caps a single Sleep call at 24 hours. Requests above
-// the cap are rejected honestly. Besides being a sane product bound, the cap
+// maxSleepMilliseconds caps a single Sleep call at 60 seconds. Requests above
+// the cap are rejected honestly, with what to do instead: a model that sleeps
+// for minutes "waiting" for a background command or a sub-agent holds its turn
+// open while nothing can wake it (a sub-agent's Sleep(420000) left the main
+// conversation stuck in Delegating). The cap also
 // keeps the time.Duration conversion far from the int64 overflow boundary
 // (~9.2e12 ms ≈ 292 years), where Milliseconds*time.Millisecond would wrap
 // negative and make the timer fire immediately, falsely reporting success
-// (CR-BF01-5). The cap is enforced at runtime only; the provider-facing schema
-// is intentionally left byte-stable (no prefix move).
-const maxSleepMilliseconds = 24 * 60 * 60 * 1000
+// (CR-BF01-5). The cap is enforced at runtime and stated in the description.
+const maxSleepMilliseconds = 60 * 1000
+
+// sleepOverCapAdvice is appended to the over-cap rejection.
+const sleepOverCapAdvice = "Do not sleep to wait for work to finish. " +
+	"For a long command, run Bash with run_in_background: you are notified when it finishes, so end your turn instead of waiting. " +
+	"To pace repeated requests (rate limits), put the delay inside the command or script itself."
 
 // SleepInput is the input schema for SleepTool.
 type SleepInput struct {
@@ -543,7 +550,11 @@ type sleepTool struct{ tools.BaseTool }
 func (t *sleepTool) Name() string { return "Sleep" }
 
 func (t *sleepTool) Description(_ tools.Input, _ tools.PermissionContext) string {
-	return `Pauses execution for the specified number of milliseconds.`
+	return `Pauses execution for the specified number of milliseconds (at most 60000, i.e. 60 seconds; longer requests are rejected).
+
+- Use it only for a short, deliberate pause, such as letting a server finish starting before one retry
+- Do not use it to wait for a background command or a sub-agent: a notification arrives in the conversation when one finishes, so continue with other work or end your turn
+- Nothing can reach you while you sleep, so do not chain Sleep calls to wait longer`
 }
 
 func (t *sleepTool) InputSchema() tools.InputSchema {
@@ -588,7 +599,7 @@ func (t *sleepTool) Call(input tools.Input, uctx *tools.UseContext, _ tools.OnPr
 		return &tools.Result{IsError: true, Content: fmt.Sprintf("Sleep: milliseconds must be >= 0, got %d", in.Milliseconds)}, nil
 	}
 	if in.Milliseconds > maxSleepMilliseconds {
-		return &tools.Result{IsError: true, Content: fmt.Sprintf("Sleep: milliseconds must be <= %d (24h), got %d", maxSleepMilliseconds, in.Milliseconds)}, nil
+		return &tools.Result{IsError: true, Content: fmt.Sprintf("Sleep: milliseconds must be <= %d (60s), got %d. %s", maxSleepMilliseconds, in.Milliseconds, sleepOverCapAdvice)}, nil
 	}
 
 	ctx := context.Background()
