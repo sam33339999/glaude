@@ -425,7 +425,7 @@ func TestSleepTool_Call_AbortCh(t *testing.T) {
 	}
 }
 
-// TestSleepTool_Call_OverflowRejected covers CR-BF01-5: durations above the 24h
+// TestSleepTool_Call_OverflowRejected covers CR-BF01-5: durations above the 60s
 // cap (including values that would overflow time.Duration to a negative and
 // fire the timer immediately, falsely reporting success) are rejected honestly
 // and return without sleeping.
@@ -434,7 +434,8 @@ func TestSleepTool_Call_OverflowRejected(t *testing.T) {
 		name string
 		ms   int
 	}{
-		{"just above 24h cap", 24*60*60*1000 + 1},
+		{"just above 60s cap", 60*1000 + 1},
+		{"seven minutes (a sub-agent waiting on a download)", 420000},
 		{"max int (overflow region)", int(^uint(0) >> 1)},
 	}
 	for _, tc := range cases {
@@ -452,20 +453,27 @@ func TestSleepTool_Call_OverflowRejected(t *testing.T) {
 			if elapsed > 500*time.Millisecond {
 				t.Errorf("overflow sleep must return immediately, took %v", elapsed)
 			}
-			if !strings.Contains(result.Content.(string), "<=") {
-				t.Errorf("expected upper-bound message, got: %v", result.Content)
+			content := result.Content.(string)
+			if !strings.Contains(content, "<=") {
+				t.Errorf("expected upper-bound message, got: %v", content)
+			}
+			// The rejection must say what to do instead of waiting.
+			for _, want := range []string{"run_in_background", "end your turn"} {
+				if !strings.Contains(content, want) {
+					t.Errorf("expected rejection to mention %q, got: %v", want, content)
+				}
 			}
 		})
 	}
 }
 
 // TestSleepTool_Call_AtCapAccepted proves the cap is inclusive without actually
-// sleeping 24h: a pre-cancelled context turns the accepted cap value into a
+// sleeping 60s: a pre-cancelled context turns the accepted cap value into a
 // cancellation result (not a cap rejection).
 func TestSleepTool_Call_AtCapAccepted(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	in, _ := json.Marshal(misc.SleepInput{Milliseconds: 24 * 60 * 60 * 1000})
+	in, _ := json.Marshal(misc.SleepInput{Milliseconds: 60 * 1000})
 	result, err := misc.SleepTool.Call(in, &tools.UseContext{Ctx: ctx}, nil)
 	if err != nil {
 		t.Fatalf("unexpected hard error: %v", err)
@@ -479,6 +487,18 @@ func TestSleepTool_Call_AtCapAccepted(t *testing.T) {
 	}
 	if !strings.Contains(content, "cancel") {
 		t.Errorf("expected cancellation message, got: %v", content)
+	}
+}
+
+// TestSleepTool_Description_SteersAwayFromWaiting: the description is the only
+// place a model reads before choosing Sleep, so it must state the cap and say
+// that background work reports back on its own.
+func TestSleepTool_Description_SteersAwayFromWaiting(t *testing.T) {
+	desc := misc.SleepTool.Description(nil, nil)
+	for _, want := range []string{"60000", "background", "notification"} {
+		if !strings.Contains(desc, want) {
+			t.Errorf("expected description to mention %q, got: %q", want, desc)
+		}
 	}
 }
 
