@@ -39,6 +39,7 @@ func Run(ctx context.Context, dir, command string, timeout time.Duration) (RunRe
 	var res RunResult
 	select {
 	case <-p.Done():
+		Jobs.TrackLeftover(p, "")
 	case <-ctx.Done():
 		p.Kill()
 		<-p.Done()

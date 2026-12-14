@@ -3,12 +3,14 @@
 package shell_test
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/tunsuy/glaude/internal/tools"
 	"github.com/tunsuy/glaude/internal/tools/shell"
 )
 
@@ -86,4 +88,75 @@ func TestProcessKill_AfterExitStopsLeftoverChildren(t *testing.T) {
 	}
 	_ = syscall.Kill(pid, syscall.SIGKILL)
 	t.Errorf("leftover child %d survived Kill", pid)
+}
+
+// leftoverGone reports whether pid exits within two seconds (it is killed
+// otherwise so a failing test leaves nothing behind).
+func leftoverGone(pid int) bool {
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if err := syscall.Kill(pid, 0); err == syscall.ESRCH {
+			return true
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	_ = syscall.Kill(pid, syscall.SIGKILL)
+	return false
+}
+
+// A foreground command that leaves a child running (`npm run dev &`) returns
+// normally and is never a job; the child runs in its own session, so it must
+// still be stopped when the session ends.
+func TestBash_ForegroundLeftoverChildStoppedByKillAll(t *testing.T) {
+	recordNotices(t)
+	res := callTool(t, shell.BashTool, shell.BashInput{Command: "sleep 30 >/dev/null 2>&1 & echo $!"}, nil)
+	pid, _ := strconv.Atoi(strings.TrimSpace(res.Content.(shell.BashOutput).Stdout))
+	if pid == 0 {
+		t.Fatalf("child pid not printed: %+v", res.Content)
+	}
+	if err := syscall.Kill(pid, 0); err != nil {
+		t.Fatalf("the child must keep running during the session: %v", err)
+	}
+	shell.Jobs.KillAll()
+	if !leftoverGone(pid) {
+		t.Errorf("leftover child %d survived KillAll", pid)
+	}
+}
+
+// The same for the TUI's ! bash mode, which goes through Run.
+func TestRun_LeftoverChildStoppedByKillAll(t *testing.T) {
+	recordNotices(t)
+	res, err := shell.Run(context.Background(), "", "sleep 30 >/dev/null 2>&1 & echo $!", 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(res.Stdout))
+	if pid == 0 {
+		t.Fatalf("child pid not printed: %+v", res)
+	}
+	shell.Jobs.KillAll()
+	if !leftoverGone(pid) {
+		t.Errorf("leftover child %d survived KillAll", pid)
+	}
+}
+
+// A stopped agent's leftover children go with it; other agents' stay.
+func TestJobs_KillAgentStopsItsLeftoverChildren(t *testing.T) {
+	recordNotices(t)
+	run := func(agent string) int {
+		res := callTool(t, shell.BashTool, shell.BashInput{Command: "sleep 30 >/dev/null 2>&1 & echo $!"}, &tools.UseContext{AgentID: agent})
+		pid, _ := strconv.Atoi(strings.TrimSpace(res.Content.(shell.BashOutput).Stdout))
+		if pid == 0 {
+			t.Fatalf("child pid not printed: %+v", res.Content)
+		}
+		return pid
+	}
+	mine, other := run("aworker-stop"), run("aworker-keep")
+	shell.Jobs.KillAgent("aworker-stop")
+	if !leftoverGone(mine) {
+		t.Errorf("the stopped agent's leftover child %d survived", mine)
+	}
+	if err := syscall.Kill(other, 0); err != nil {
+		t.Errorf("another agent's leftover child must keep running: %v", err)
+	}
 }

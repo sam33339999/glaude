@@ -214,6 +214,7 @@ func (t *bashTool) Call(input tools.Input, ctx *tools.UseContext, onProgress too
 	for {
 		select {
 		case <-p.Done():
+			Jobs.TrackLeftover(p, agentID)
 			return &tools.Result{Content: BashOutput{Stdout: p.Stdout(), Stderr: p.Stderr(), ExitCode: p.ExitCode()}}, nil
 
 		case <-parentCtx.Done():

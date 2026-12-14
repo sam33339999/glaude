@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"syscall"
 
 	"github.com/tunsuy/glaude/internal/coordinator"
 	"github.com/tunsuy/glaude/internal/msgqueue"
@@ -46,20 +45,23 @@ func bashJobNotifier(mq *msgqueue.MessageQueue, coord tools.AgentCoordinator, lo
 	}
 }
 
-// killJobsOnHangup stops background Bash jobs when the terminal hangs up.
-// SIGHUP ends glaude without running deferred cleanup, and the jobs run in
-// their own sessions, so the hangup would not reach them: they would keep
-// running (a dev server holding its port) after the window is gone. After
+// killJobsOnSignal stops background Bash jobs when one of sigs arrives.
+// Such a signal ends glaude without running deferred cleanup, and the jobs
+// run in their own sessions, so it would not reach them: they would keep
+// running (a dev server holding its port) after glaude is gone. After
 // stopping them the default action is restored and the signal re-raised.
-func killJobsOnHangup() {
+//
+// The interactive session passes SIGHUP (the terminal hung up; Bubble Tea
+// turns SIGTERM into a normal return). A headless run also passes SIGTERM.
+func killJobsOnSignal(sigs ...os.Signal) {
 	ch := make(chan os.Signal, 1)
-	signal.Notify(ch, syscall.SIGHUP)
+	signal.Notify(ch, sigs...)
 	go func() {
-		<-ch
+		sig := <-ch
 		shell.Jobs.KillAll()
-		signal.Reset(syscall.SIGHUP)
+		signal.Reset(sigs...)
 		if p, err := os.FindProcess(os.Getpid()); err == nil {
-			_ = p.Signal(syscall.SIGHUP)
+			_ = p.Signal(sig)
 		}
 	}()
 }

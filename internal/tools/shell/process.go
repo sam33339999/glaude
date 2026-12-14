@@ -180,6 +180,10 @@ func (p *Process) wait() {
 	close(p.done)
 }
 
+// PID is the process ID of the bash running the command (also its process
+// group and session ID).
+func (p *Process) PID() int { return p.cmd.Process.Pid }
+
 // Done is closed once the command has exited and its output is collected.
 func (p *Process) Done() <-chan struct{} { return p.done }
 
@@ -207,6 +211,21 @@ func (p *Process) Kill() {
 	if !gone {
 		killProcessGroup(p.cmd)
 	}
+}
+
+// leftoverAlive reports whether the command has exited but processes it
+// started are still running in its group (`server &`). Once the group is
+// seen empty it is never checked or signalled again: its ID may be reused.
+func (p *Process) leftoverAlive() bool {
+	if !p.Exited() {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.groupGone && !groupAlive(p.cmd) {
+		p.groupGone = true
+	}
+	return !p.groupGone
 }
 
 // ExitCode is the exit status (-1 when killed or not exited normally). Only

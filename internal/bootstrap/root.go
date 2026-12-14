@@ -217,7 +217,7 @@ func runInteractive(f *rootFlags, opts ContainerOptions) error {
 	}
 	// Stop external ACP agent processes and background Bash jobs on exit.
 	defer container.Close() //nolint:errcheck
-	killJobsOnHangup()
+	killJobsOnSignal(syscall.SIGHUP)
 
 	// Apply permission flags to the app state.
 	applyPermissionFlags(container, f)
@@ -289,6 +289,7 @@ func runHeadless(f *rootFlags, extraArgs []string, opts ContainerOptions) error 
 		return fmt.Errorf("bootstrap: build headless container: %w", err)
 	}
 	defer container.Close() //nolint:errcheck
+	killJobsOnSignal(syscall.SIGHUP, syscall.SIGTERM)
 
 	applyPermissionFlags(container, f)
 
