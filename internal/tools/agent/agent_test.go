@@ -738,3 +738,74 @@ func TestAgentDescription_ListsExternalAgents(t *testing.T) {
 		t.Fatalf("description = %q", d[len(base):])
 	}
 }
+
+// The description must say how an external agent is selected and steer the
+// model away from shelling out to the agent's CLI (seen in the field: the
+// model named a worker "agy", and the worker ran `agy --print` through Bash).
+func TestAgentDescription_ExternalAgentsSelectedByTypeNotBash(t *testing.T) {
+	t.Cleanup(func() { agent.SetExternalAgents(nil) })
+	agent.SetExternalAgents([]agent.ExternalAgentInfo{{Name: "agy", Description: "Antigravity."}, {Name: "grok", Description: "Grok Build."}})
+	d := agent.AgentTool.Description(nil, nil)
+	for _, want := range []string{"agent_type", "agent_name", "Bash", "sub-agents cannot"} {
+		if !strings.Contains(d[strings.Index(d, "External agents"):], want) {
+			t.Errorf("external agents section does not mention %q", want)
+		}
+	}
+}
+
+// agent_type's own description is what the model reads while filling the
+// parameter in: it must name the external agents too.
+func TestAgentSchema_AgentTypeListsExternalAgents(t *testing.T) {
+	t.Cleanup(func() { agent.SetExternalAgents(nil) })
+	typeDesc := func() string {
+		var p struct {
+			Description string `json:"description"`
+		}
+		if err := json.Unmarshal(agent.AgentTool.InputSchema().Properties["agent_type"], &p); err != nil {
+			t.Fatal(err)
+		}
+		return p.Description
+	}
+	if strings.Contains(typeDesc(), "external") {
+		t.Fatal("no external agents configured, but agent_type mentions them")
+	}
+	agent.SetExternalAgents([]agent.ExternalAgentInfo{{Name: "agy"}, {Name: "grok"}})
+	if d := typeDesc(); !strings.Contains(d, `"agy"`) || !strings.Contains(d, `"grok"`) {
+		t.Errorf("agent_type description = %q", d)
+	}
+}
+
+// A model that puts the external agent's name in agent_name and leaves
+// agent_type out means that agent, not a worker that happens to be called so.
+func TestAgentTool_Call_AgentNameOfExternalAgentSelectsIt(t *testing.T) {
+	t.Cleanup(func() { agent.SetExternalAgents(nil) })
+	agent.SetExternalAgents([]agent.ExternalAgentInfo{{Name: "agy"}})
+	spawn := func(in agent.AgentInput) tools.AgentSpawnRequest {
+		var got tools.AgentSpawnRequest
+		mock := &mockCoordinator{
+			spawnFn: func(_ context.Context, req tools.AgentSpawnRequest) (string, error) {
+				got = req
+				return "agent-x", nil
+			},
+			waitFn: func(_ context.Context, _ string) (string, error) { return "ok", nil },
+		}
+		input, _ := json.Marshal(in)
+		res, err := agent.AgentTool.Call(input, &tools.UseContext{Ctx: context.Background(), Coordinator: mock}, nil)
+		if err != nil || res.IsError {
+			t.Fatalf("call failed: %v %v", err, res)
+		}
+		return got
+	}
+	if got := spawn(agent.AgentInput{Prompt: "review", AgentName: "agy"}); got.AgentType != "agy" {
+		t.Errorf("agent_name=agy without agent_type: AgentType = %q, want agy", got.AgentType)
+	}
+	if got := spawn(agent.AgentInput{Prompt: "review", AgentName: "AGY"}); got.AgentType != "agy" {
+		t.Errorf("agent_name=AGY: AgentType = %q, want agy", got.AgentType)
+	}
+	if got := spawn(agent.AgentInput{Prompt: "review", AgentName: "agy", AgentType: "explore"}); got.AgentType != "explore" {
+		t.Errorf("an explicit agent_type must win, got %q", got.AgentType)
+	}
+	if got := spawn(agent.AgentInput{Prompt: "review", AgentName: "agy-reviewer"}); got.AgentType != "worker" {
+		t.Errorf("a name that only contains an agent name stays a worker, got %q", got.AgentType)
+	}
+}

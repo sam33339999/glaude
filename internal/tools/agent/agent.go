@@ -98,7 +98,7 @@ func (t *agentTool) InputSchema() tools.InputSchema {
 			}),
 			"agent_type": tools.PropSchema(map[string]any{
 				"type":        "string",
-				"description": "Agent type: worker (default), explore, plan, verify, guide, fork, or custom name. \"fork\" inherits your full conversation context and model, and always runs in the background.",
+				"description": "Agent type: worker (default), explore, plan, verify, guide, fork, or custom name. \"fork\" inherits your full conversation context and model, and always runs in the background." + externalAgentTypesHint(),
 			}),
 			"background": tools.PropSchema(map[string]any{
 				"type":        "boolean",
@@ -127,6 +127,8 @@ func (t *agentTool) UserFacingName(input tools.Input) string {
 		prefix := "Agent"
 		if in.AgentType != "" {
 			prefix = fmt.Sprintf("Agent[%s]", in.AgentType)
+		} else if ext := externalAgentNamed(in.AgentName); ext != "" {
+			prefix = fmt.Sprintf("Agent[%s]", ext)
 		}
 		return fmt.Sprintf("%s(%s)", prefix, prompt)
 	}
@@ -172,6 +174,11 @@ func (t *agentTool) Call(input tools.Input, ctx *tools.UseContext, onProgress to
 
 	// Default agent type.
 	agentType := in.AgentType
+	if agentType == "" {
+		// A model that names the agent "agy" and leaves the type out means the
+		// external agent, not a worker that happens to carry its name.
+		agentType = externalAgentNamed(in.AgentName)
+	}
 	if agentType == "" {
 		agentType = "worker"
 	}
