@@ -96,6 +96,14 @@ type JobManager struct {
 	seq    int
 	notify func(JobNotice)
 	closed bool // KillAll ran: adopt nothing more, notify nobody
+	// leftovers are finished foreground commands whose children still run.
+	leftovers []leftover
+}
+
+// leftover is a finished command that left processes running in its group.
+type leftover struct {
+	proc    *Process
+	agentID string
 }
 
 // NewJobManager returns an empty manager.
@@ -169,6 +177,58 @@ func (m *JobManager) Adopt(p *Process, command, agentID string, outOff, errOff i
 	return j
 }
 
+// TrackLeftover remembers a finished foreground command whose children are
+// still running (`npm run dev &`), so they are stopped with the session (or
+// with the agent that started them) like background jobs. They run in their
+// own session, and nothing else would ever stop them. It does nothing when
+// the command left no process behind.
+func (m *JobManager) TrackLeftover(p *Process, agentID string) {
+	if !p.leftoverAlive() {
+		return
+	}
+	m.mu.Lock()
+	kept := m.leftovers[:0]
+	for _, l := range m.leftovers {
+		if l.proc.leftoverAlive() {
+			kept = append(kept, l)
+		}
+	}
+	for i := len(kept); i < len(m.leftovers); i++ {
+		m.leftovers[i] = leftover{}
+	}
+	closed := m.closed
+	if !closed {
+		kept = append(kept, leftover{proc: p, agentID: agentID})
+	}
+	m.leftovers = kept
+	m.mu.Unlock()
+	if closed {
+		// Finished after shutdown began: nothing will be left to stop it.
+		p.Kill()
+	}
+}
+
+// takeLeftovers removes and returns the leftovers of one agent, or all of
+// them when all is true.
+func (m *JobManager) takeLeftovers(agentID string, all bool) []*Process {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var taken []*Process
+	kept := m.leftovers[:0]
+	for _, l := range m.leftovers {
+		if all || l.agentID == agentID {
+			taken = append(taken, l.proc)
+		} else {
+			kept = append(kept, l)
+		}
+	}
+	for i := len(kept); i < len(m.leftovers); i++ {
+		m.leftovers[i] = leftover{}
+	}
+	m.leftovers = kept
+	return taken
+}
+
 // Get returns a job by ID.
 func (m *JobManager) Get(id string) (*Job, bool) {
 	m.mu.Lock()
@@ -226,6 +286,9 @@ func (m *JobManager) KillAgent(agentID string) {
 			j.stopQuietly()
 		}
 	}
+	for _, p := range m.takeLeftovers(agentID, false) {
+		p.Kill()
+	}
 }
 
 func (m *JobManager) snapshot() []*Job {
@@ -239,7 +302,7 @@ func (m *JobManager) snapshot() []*Job {
 }
 
 // KillAll stops every job, including children finished commands left
-// running (called on shutdown so no command outlives the session; they run
+// running, foreground ones too (called on shutdown so no command outlives the session; they run
 // in their own sessions and would survive it). Notices are suppressed, and a
 // job adopted afterwards is stopped at once.
 func (m *JobManager) KillAll() {
@@ -250,6 +313,9 @@ func (m *JobManager) KillAll() {
 	jobs := m.snapshot()
 	for _, j := range jobs {
 		j.stopQuietly()
+	}
+	for _, p := range m.takeLeftovers("", true) {
+		p.Kill()
 	}
 	for _, j := range jobs {
 		<-j.proc.Done()

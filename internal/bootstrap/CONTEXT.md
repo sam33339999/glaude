@@ -2,7 +2,7 @@
 package: bootstrap
 import_path: internal/bootstrap
 layer: cli
-generated_at: 2026-12-09T08:42:54Z
+generated_at: 2026-12-14T07:23:49Z
 source_files: [acp.go, agents_cmd.go, auth.go, bashjobs.go, bootstrap.go, install_cmd.go, mcp.go, mcp_connect.go, mcp_health.go, mcp_help.go, mcp_list.go, mcp_parse.go, mcp_render.go, mcp_run.go, misc.go, modelswitch.go, plugin.go, plugin_help.go, plugin_install.go, plugin_marketplace.go, plugin_render.go, plugin_run.go, plugin_validate.go, provider.go, root.go, run.go, session.go, setup.go, sidechain.go, tiers.go, tools.go, update_cmd.go, view_cmd.go, wire.go]
 ---
 
