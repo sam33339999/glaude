@@ -37,11 +37,12 @@ func imagePart(src *ImageSource) (openaiContentPart, bool) {
 // imageUnsupportedRe matches provider messages saying the model does not
 // accept image input at all, e.g. z.ai "messages.content.type is invalid,
 // allowed values: ['text']", OpenAI "image_url is only supported by certain
-// models", DeepSeek "unknown variant `image_url`, expected `text`". It must
+// models", DeepSeek "unknown variant `image_url`, expected `text`", a local
+// server "started without the vision encoder ... cannot read images". It must
 // NOT match problems with one particular image (media-type mismatch, too
 // many pixels, too large): those would wrongly disable images for the whole
 // session on a vision-capable model.
-var imageUnsupportedRe = regexp.MustCompile(`(?i)allowed values: \[\s*'text'\s*\]|only supported by certain models|unknown variant .?image|(does not|doesn't|not) support[^.]{0,40}image|image[^.]{0,40}not supported`)
+var imageUnsupportedRe = regexp.MustCompile(`(?i)allowed values: \[\s*'text'\s*\]|only supported by certain models|unknown variant .?image|(does not|doesn't|not) support[^.]{0,40}image|image[^.]{0,40}not supported|without (the |a )?(vision|mmproj|multimodal)|cannot (read|accept|process|handle) images\b`)
 
 // IsImageUnsupportedError reports whether err is a 400 rejecting the request
 // because the model does not accept image input. The check is a heuristic
