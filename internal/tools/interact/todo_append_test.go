@@ -115,3 +115,39 @@ func TestTodoWrite_AppendSkipsMainDuplicate(t *testing.T) {
 		t.Errorf("duplicate of a main item appended: %+v", got)
 	}
 }
+
+// A sub-agent's list is its own: it must not replace the main session's
+// panel (the worker never updates it again once it ends).
+func TestTodoWrite_SubAgentDoesNotTouchMainList(t *testing.T) {
+	tool, store := newTodoTool()
+	seedTodos(store, types.TodoItem{ID: "a", Content: "main work", Status: types.TodoInProgress})
+	res, err := tool.Call(todoInput(t, types.TodoItem{ID: "1", Content: "worker step", Status: types.TodoInProgress}),
+		&tools.UseContext{AgentID: "aworker-1"}, nil)
+	if err != nil || res.IsError {
+		t.Fatalf("call failed: %v %+v", err, res)
+	}
+	if got := store.GetState().Todos; len(got) != 1 || got[0].Content != "main work" {
+		t.Fatalf("main list changed by sub-agent: %+v", got)
+	}
+}
+
+// An all-completed list from a sub-agent must not clear the main panel either.
+func TestTodoWrite_SubAgentAllDoneDoesNotClearMainList(t *testing.T) {
+	tool, store := newTodoTool()
+	seedTodos(store, types.TodoItem{ID: "a", Content: "main work", Status: types.TodoInProgress})
+	_, _ = tool.Call(todoInput(t, types.TodoItem{ID: "1", Content: "worker step", Status: types.TodoCompleted}),
+		&tools.UseContext{AgentID: "aworker-1"}, nil)
+	if got := store.GetState().Todos; len(got) != 1 {
+		t.Fatalf("main list cleared by sub-agent: %+v", got)
+	}
+}
+
+// Invalid input from a sub-agent is still reported.
+func TestTodoWrite_SubAgentStillValidates(t *testing.T) {
+	tool, _ := newTodoTool()
+	res, _ := tool.Call(todoInput(t, types.TodoItem{ID: "1", Content: "x", Status: "done"}),
+		&tools.UseContext{AgentID: "aworker-1"}, nil)
+	if !res.IsError {
+		t.Fatal("expected a validation error")
+	}
+}
