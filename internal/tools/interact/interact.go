@@ -27,9 +27,11 @@ type TodoWriteInput struct {
 //
 // Oracle parity (TodoWriteTool.ts): no permission checks beyond the standard
 // pipeline; when every item is completed the list is cleared; the result is
-// the fixed confirmation text. Divergences (documented in tools.md): single
-// main-session list (no per-agent keying), no disk persistence, no
-// feature-flagged verification nudge.
+// the fixed confirmation text. Divergences (documented in tools.md): only
+// the main session's list is stored, no disk persistence, no
+// feature-flagged verification nudge. A sub-agent's list is not kept: the
+// panel shows the main session only, so a sub-agent call is validated and
+// confirmed without touching AppState.Todos.
 func NewTodoWriteTool(store *state.AppStateStore) tools.Tool {
 	return &todoWriteTool{store: store}
 }
@@ -102,6 +104,13 @@ func (t *todoWriteTool) Call(input tools.Input, uctx *tools.UseContext, _ tools.
 		if item.Status != types.TodoCompleted {
 			allDone = false
 		}
+	}
+
+	// A sub-agent tracks its own steps in its own history; writing them to
+	// the shared list would replace the main session's panel and stay there
+	// after the sub-agent ends.
+	if uctx != nil && uctx.AgentID != "" {
+		return &tools.Result{Content: todoWriteResultText}, nil
 	}
 
 	if uctx != nil && uctx.TodoAppendOnly {

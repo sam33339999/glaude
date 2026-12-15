@@ -732,7 +732,8 @@ type AskUserQuestionInput struct {
 > **BF-07 已实现（2026-11-18）**：`NewTodoWriteTool(store *state.AppStateStore)` 构造期注入
 > （bootstrap 于 store 建立后注册，不在 RegisterBuiltinTools）；列表存 `AppState.Todos`
 > （`pkg/types.TodoItem`），TUI renderTodoPanel 展示。oracle 语义对齐：全 completed 清空列表、
-> 固定确认文案、整表替换。分歧（v1）：单一主会话列表（无 per-agent keying）、无磁盘持久化、
+> 固定确认文案、整表替换。分歧（v1）：只存主会话列表（子 agent 的 TodoWrite 校验后直接确认、
+> 不写 `AppState.Todos`，2026-12-14 起，避免 worker 列表盖掉主面板且结束后残留）、无磁盘持久化、
 > 无 feature-flagged verification nudge。schema 字节与桩期一致（cache gate：不前缀移动）。
 
 ```go

@@ -155,8 +155,9 @@ type AppState struct {
 	WorkingDir string          `json:"workingDir"`
 	GitBranch  string          `json:"gitBranch,omitempty"`
 
-	// Todos is the session todo list maintained by the TodoWrite tool and
-	// rendered by the TUI panel (BF-07). Replaced wholesale via SetState.
+	// Todos is the main session's todo list maintained by the TodoWrite tool
+	// and rendered by the TUI panel (BF-07). Replaced wholesale via SetState.
+	// Sub-agent TodoWrite calls never write here.
 	Todos []types.TodoItem `json:"todos,omitempty"`
 
 	// Worktree tracks an active EnterWorktree session (BF-10); nil when the
